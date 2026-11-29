@@ -1,0 +1,22 @@
+include pyproject.toml
+include README.md
+recursive-include src/distribution_lab *.py
+include src/distribution_lab/py.typed
+recursive-include src/fitcdf *.py
+include src/fitcdf/py.typed
+
+prune dataset
+prune scripts
+prune tests
+prune specs
+prune docs
+prune research
+prune examples
+prune .specify
+prune .github
+prune .quality
+prune logs
+prune resultados
+exclude .editorconfig
+exclude .gitignore
+global-exclude __pycache__ *.py[cod] *.dat *.xls *.xlsx *.zip
