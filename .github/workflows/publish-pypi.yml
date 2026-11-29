@@ -30,7 +30,7 @@ jobs:
       - name: Validate package metadata with twine
         run: twine check dist/*
 
-      - name: Audit clean packaging (no dev datasets or scripts)
+      - name: Audit clean packaging and core autonomy (GQ13)
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
@@ -42,18 +42,27 @@ jobs:
           import tarfile
           import tomllib
           import zipfile
+          from importlib.abc import MetaPathFinder
           from pathlib import Path
 
-          forbidden_dirs = {"dataset", "scripts", "tests"}
+          forbidden_dirs = {
+              "distribution_lab",
+              "dataset",
+              "scripts",
+              "tests",
+              "tests_fitcdf",
+              "docs",
+          }
           forbidden_terms = (
               "preparar_datasets",
               "preparar_saude",
               "avaliar_datasets",
               "analisar_datasets",
+              "distribution_lab",
           )
-          forbidden_suffixes = (".dat", ".xls", ".xlsx", ".zip")
-          forbidden_metadata = ("provides-extra: datasets", "xlrd")
-          required_typed = ("distribution_lab/py.typed", "fitcdf/py.typed")
+          forbidden_suffixes = (".dat", ".xls", ".xlsx", ".zip", ".pdf")
+          forbidden_metadata_headers = ("provides-extra: datasets", "xlrd", "rich")
+          required_typed = ("fitcdf/py.typed",)
 
           def is_forbidden(member_name: str) -> bool:
               normalized = member_name.replace("\\", "/")
@@ -64,6 +73,9 @@ jobs:
               if any(term in lowered for term in forbidden_terms):
                   return True
               return any(lowered.endswith(suffix) for suffix in forbidden_suffixes)
+
+          def extract_metadata_headers(raw_text: str) -> str:
+              return raw_text.split("\n\n", 1)[0].lower()
 
           wheels = sorted(Path("dist").glob("fitcdf-*.whl"))
           sdists = sorted(Path("dist").glob("fitcdf-*.tar.gz"))
@@ -83,11 +95,21 @@ jobs:
               ]
               assert metadata_members, f"Missing METADATA in {wheel.name}"
               for metadata_member in metadata_members:
-                  metadata_text = archive.read(metadata_member).decode("utf-8", errors="replace").lower()
-                  for token in forbidden_metadata:
-                      assert token not in metadata_text, (
-                          f"Forbidden metadata '{token}' in {metadata_member}"
+                  metadata_headers = extract_metadata_headers(
+                      archive.read(metadata_member).decode("utf-8", errors="replace")
+                  )
+                  for token in forbidden_metadata_headers:
+                      assert token not in metadata_headers, (
+                          f"Forbidden metadata header token '{token}' in {metadata_member}"
                       )
+              entry_points_members = [
+                  name for name in wheel_names if name.endswith(".dist-info/entry_points.txt")
+              ]
+              for entry_member in entry_points_members:
+                  entry_text = archive.read(entry_member).decode("utf-8", errors="replace").lower()
+                  assert "[console_scripts]" not in entry_text, (
+                      f"Pure library must not expose console_scripts in {entry_member}"
+                  )
 
           with tarfile.open(sdist, "r:gz") as archive:
               members = archive.getmembers()
@@ -109,33 +131,53 @@ jobs:
               assert pkg_info_members, f"Missing PKG-INFO in {sdist.name}"
               for pkg_info in pkg_info_members:
                   extracted = archive.extractfile(pkg_info)
-                  pkg_text = (
-                      extracted.read().decode("utf-8", errors="replace").lower()
-                      if extracted
-                      else ""
+                  pkg_headers = extract_metadata_headers(
+                      extracted.read().decode("utf-8", errors="replace") if extracted else ""
                   )
-                  for token in forbidden_metadata:
-                      assert token not in pkg_text, f"Forbidden metadata '{token}' in {pkg_info.name}"
+                  for token in forbidden_metadata_headers:
+                      assert token not in pkg_headers, (
+                          f"Forbidden metadata header token '{token}' in {pkg_info.name}"
+                      )
 
           pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
           project_version = pyproject["project"]["version"]
           subprocess.run([sys.executable, "-m", "pip", "install", str(wheel)], check=True)
-          import distribution_lab
+
+          class ForbiddenDependencyBlocker(MetaPathFinder):
+              def find_spec(self, fullname, path=None, target=None):
+                  if (
+                      fullname == "scipy.stats"
+                      or fullname.startswith("scipy.stats.")
+                      or fullname == "sklearn"
+                      or fullname.startswith("sklearn.")
+                  ):
+                      raise ImportError(f"Blocked forbidden dependency: {fullname}")
+                  return None
+
+          sys.meta_path.insert(0, ForbiddenDependencyBlocker())
+
           import fitcdf
 
-          assert distribution_lab.__version__ == project_version, (
-              f"distribution_lab.__version__ ({distribution_lab.__version__}) != {project_version}"
-          )
           assert fitcdf.__version__ == project_version, (
               f"fitcdf.__version__ ({fitcdf.__version__}) != {project_version}"
           )
+          snapshot = fitcdf.catalog_snapshot()
+          assert snapshot["total_families"] == 56, f"Unexpected catalog size: {snapshot}"
+          assert "scipy.stats" not in sys.modules
+          assert "sklearn" not in sys.modules
+
           if os.environ.get("EVENT_NAME") == "release":
               release_tag = os.environ.get("REF_NAME", "").removeprefix("v")
               assert release_tag == project_version, (
                   f"Release tag ({os.environ.get('REF_NAME')}) != pyproject version ({project_version})"
               )
 
-          print("Clean packaging audit passed:", wheel.name, sdist.name, f"version={project_version}")
+          print(
+              "Clean packaging and GQ13 audit passed:",
+              wheel.name,
+              sdist.name,
+              f"version={project_version}",
+          )
           PY
 
       - name: Upload distribution artifacts

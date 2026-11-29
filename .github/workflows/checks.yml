@@ -2,6 +2,7 @@ name: Python checks
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -9,10 +10,8 @@ permissions:
 
 jobs:
   checks:
-    name: Checks (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
-      fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
@@ -24,27 +23,28 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Install package and quality dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e '.[qualidade]'
+      - name: Upgrade pip
+        run: python -m pip install --upgrade pip
 
-      - name: Lint with Ruff
-        run: ruff check src examples tests
+      - name: Install package and quality tools
+        run: python -m pip install -e '.[qualidade]'
 
-      - name: Check formatting with Ruff
-        run: ruff format --check src examples tests
+      - name: Lint with ruff
+        run: ruff check src/fitcdf examples tests_fitcdf
 
-      - name: Type-check with mypy
+      - name: Check formatting with ruff
+        run: ruff format --check src/fitcdf examples tests_fitcdf
+
+      - name: Type check with mypy
         run: mypy
 
-      - name: Security scan with Bandit
-        run: bandit -r src -q
+      - name: Security check with bandit
+        run: bandit -r src/fitcdf -q
 
-      - name: Run tests with pytest
+      - name: Run unit tests
         run: pytest -q
 
-      - name: Build wheel and sdist
+      - name: Build distribution packages
         run: python -m build
 
       - name: Validate package metadata with twine

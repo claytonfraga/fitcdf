@@ -1,13 +1,13 @@
 include pyproject.toml
 include README.md
-recursive-include src/distribution_lab *.py
-include src/distribution_lab/py.typed
 recursive-include src/fitcdf *.py
 include src/fitcdf/py.typed
 
+prune src/distribution_lab
 prune dataset
 prune scripts
 prune tests
+prune tests_fitcdf
 prune specs
 prune docs
 prune research
@@ -19,4 +19,4 @@ prune logs
 prune resultados
 exclude .editorconfig
 exclude .gitignore
-global-exclude __pycache__ *.py[cod] *.dat *.xls *.xlsx *.zip
+global-exclude __pycache__ *.py[cod] *.dat *.xls *.xlsx *.zip *.pdf

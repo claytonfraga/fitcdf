@@ -1,22 +1,12 @@
-# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
-
-# Virtual environments
 .venv/
-
-# Distribution / packaging
 build/
 dist/
 *.egg-info/
-
-# Tool caches and coverage
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
-.coverage.*
-
-# Local execution outputs
 fit_results_*/
 logs/

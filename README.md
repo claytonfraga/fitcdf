@@ -1,815 +1,458 @@
-# fitcdf (Distribution Lab)
+# fitcdf
 
-O **fitcdf** (Distribution Lab) é uma biblioteca Python para quem precisa comparar
-distribuições univariadas numa mesma amostra, registrar as hipóteses de ajuste
-e examinar quais modelos merecem investigação. Foi feito para estatísticos e
-analistas que já trabalham com verossimilhança, critérios de informação e
-diagnósticos de aderência. A API pública (`import fitcdf`) é a interface
-principal e pode ser importada em notebooks e scripts. O CLI `fitcdf` usa a
-mesma análise por coluna e oferece relatórios, tabelas e gráficos para uso
-interativo ou em lote (o módulo `distribution_lab` e o comando `distribution-lab`
-continuam disponíveis como aliases de compatibilidade).
+[![Version](https://img.shields.io/badge/version-0.5.0-0072B2.svg)](pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-0072B2.svg)](pyproject.toml)
+[![Statistical Core](https://img.shields.io/badge/core-56%20native%20distributions-009E73.svg)](#native-statistical-core--scientific-references)
+[![Autonomy](https://img.shields.io/badge/scipy.stats-0%20imports%20%28GQ13%29-009E73.svg)](#native-statistical-core--scientific-references)
+[![Typing](https://img.shields.io/badge/typing-PEP%20561%20typed-56B4E9.svg)](src/fitcdf/py.typed)
 
-Você fornece o seu próprio dataset (informando a pasta onde o arquivo está —
-com `--arquivo` / `arquivo` opcional quando a pasta contiver mais de um CSV — ou
-o caminho direto do arquivo CSV) ou passa uma amostra em memória, e indica
-explicitamente qual coluna (ou colunas) deseja avaliar a aderência (*fit*).
-Você também pode informar a pasta de resultados (`--resultados` no CLI /
-`diretorio_resultados` na API); **caso não informe, a biblioteca cria e salva
-obrigatoriamente os resultados na pasta atual de execução em
-`fit_results_<nomedataset>`** (em que `<nomedataset>` é o nome sanitizado do
-arquivo do dataset, sem extensão), preservando subpastas por execução e por
-feature sem sobrescrever execuções anteriores.
+**Standalone Python library for domain-agnostic tabular analysis and univariate probability distribution fitting.**
 
-A biblioteca estima os parâmetros, registra tentativas incompatíveis ou falhas
-de convergência e ordena os ajustes elegíveis por natureza e método. Na versão
-0.4.0, o catálogo reúne 135 famílias, sendo 131 do SciPy e quatro Weibull
-truncadas próprias. A comparação é exploratória e depende da amostra, do
-conjunto de candidatas e das restrições. [Contrato da análise por coluna](specs/003-analise-agnostica/especificacao.md#organização-do-pipeline) ·
-[Fundamentação científica](docs/references.md).
+`fitcdf` estimates parameters, evaluates goodness-of-fit diagnostics, ranks candidate distributions separately by data nature (`continuous` vs. `discrete`) and estimation method, and persists auditable Markdown, JSON, CSV, and PNG artifacts. Every distribution, estimator, diagnostic, and ranking rule is implemented in a self-contained statistical core with **zero `scipy.stats` or `scikit-learn` runtime dependencies** and no CLI wrapper.
 
-> **Escopo do pacote instalado:** os datasets mantidos no repositório
-> (`dataset/`) e os scripts em `scripts/` (`preparar_datasets.py`,
-> `preparar_saude.py`, `avaliar_datasets.py`, `analisar_datasets.py`) existem
-> exclusivamente para a etapa de desenvolvimento e validação da biblioteca e
-> **não acompanham a biblioteca instalada** (nem o wheel, nem o sdist, nem as
-> dependências opcionais publicadas). Nos exemplos abaixo, caminhos em
-> `dataset/` referem-se apenas às amostras de validação do repositório fonte;
-> substitua-os pela pasta ou pelo arquivo CSV do seu próprio dataset.
+---
 
-## Instalar
+## Navigation
 
-> **Publicação no PyPI (planejada):** o pacote oficial no PyPI é **`fitcdf`**
-> (`pip install fitcdf`), estruturado segundo as boas práticas do PyPA, mas
-> **ainda não foi publicado**. Por enquanto, instale localmente a partir do
-> repositório fonte ou de um wheel gerado em `dist/`.
+- [Installation](#installation)
+- [Mandatory Input & Output Contract](#mandatory-input--output-contract)
+- [Quickstart & Python API Guide](#quickstart--python-api-guide)
+- [Complete Output Anatomy](#complete-output-anatomy)
+- [Case Study 1: Continuous Data — NIST Simulated Weibull (`n = 500`)](#case-study-1-continuous-data--nist-simulated-weibull-n--500)
+- [Case Study 2: Discrete Count Data — CAIXA Lotofácil (`n = 500`)](#case-study-2-discrete-count-data--caixa-lotofácil-n--500)
+- [Native Statistical Core & Scientific References](#native-statistical-core--scientific-references)
+- [Release & PyPI Trusted Publishing (OIDC)](#release--pypi-trusted-publishing-oidc)
 
-Com Python 3.11 ou posterior, crie um ambiente virtual e instale a biblioteca
-`fitcdf` e o comando `fitcdf` (os aliases de compatibilidade `distribution_lab`
-e `distribution-lab` também são instalados):
+---
 
-```sh
+## Installation
+
+### From PyPI
+
+```bash
+pip install fitcdf
+```
+
+### Local Build or Editable Development Install
+
+Requires **Python 3.11+**. Runtime dependencies are strictly minimal: `numpy`, `scipy` (special functions and `scipy.optimize` only — zero `scipy.stats`), `matplotlib`, and `threadpoolctl`.
+
+```bash
 python3 -m venv .venv
 
-# Instalação padrão a partir da raiz do repositório clonado:
+# Standard local install from a cloned repository
 .venv/bin/python -m pip install .
 
-# Ou em modo editável durante desenvolvimento local:
-# .venv/bin/python -m pip install -e .
+# Editable install for development
+.venv/bin/python -m pip install -e .
 
-# Ou diretamente a partir do wheel pré-construído (quando presente em dist/):
-# .venv/bin/python -m pip install dist/fitcdf-0.4.0-py3-none-any.whl
-
-.venv/bin/fitcdf --versao
+# Install directly from a built wheel in dist/
+.venv/bin/python -m pip install dist/fitcdf-0.5.0-py3-none-any.whl
 ```
 
-## Como usar a biblioteca em Python
+Verify the installed package in Python:
 
-A API pública pode ser importada diretamente de `fitcdf` (ou de
-`distribution_lab`, mantido como alias de compatibilidade):
-
-```python
-from fitcdf import (
-    analisar_dataset,
-    comparar_distribuicoes,
-    plotar_distribuicoes,
-)
+```bash
+.venv/bin/python -c "import fitcdf; print(fitcdf.__version__, fitcdf.catalog_snapshot()['total_families'])"
 ```
 
-Informe o caminho do seu arquivo CSV ou a pasta onde ele está (usando o
-parâmetro opcional `arquivo="meu_arquivo.csv"` caso a pasta tenha mais de um
-CSV) e indique explicitamente em `colunas` quais colunas deseja avaliar a
-aderência (*fit*).
+---
 
-Por padrão (`salvar_artefatos=True`), ao omitir `diretorio_resultados` a
-biblioteca cria e salva **obrigatoriamente** os relatórios, CSVs e gráficos na
-pasta atual de execução em `./fit_results_<nomedataset>`. Se preferir escolher
-outro destino, informe `diretorio_resultados="minha_pasta_resultados"`. Em
-scripts, proteja o ponto de entrada com `if __name__ == "__main__":` porque a
-biblioteca utiliza processos trabalhadores paralelos.
+## Mandatory Input & Output Contract
+
+> [!IMPORTANT]
+> **`fitcdf` is a pure Python library with explicit user-driven inputs and deterministic output paths:**
+>
+> 1. **Supply your own dataset:** pass either a direct CSV path or a dataset directory (with optional `file_name="your_file.csv"` when a directory contains multiple CSV files), or pass an in-memory numeric sequence.
+> 2. **Declare target columns explicitly:** `analyze_dataset(...)` requires `columns=[...]` as a non-empty collection of column names. Column names never infer domain roles, targets, or probability laws, and rows with missing or non-finite values are never silently dropped.
+> 3. **Automatic default output directory:** when `save_artifacts=True` (default) and `results_dir` is omitted, `fitcdf` **always writes artifacts to `<cwd>/fit_results_<dataset_name>/`**, where `<dataset_name>` is the sanitized CSV file stem. Every run creates a timestamped subdirectory (`YYYYMMDDTHHMMSS-<id>/`) so previous runs are never overwritten. Pass `results_dir="path/to/output"` to override the destination.
+> 4. **Clean package boundary:** the validation datasets in `dataset/`, repository maintenance and verification scripts in `scripts/`, and README case-study images in `docs/case_studies/` exist strictly for repository development and documentation. **None of them are included in the distributed wheel, source distribution (sdist), or PyPI metadata.**
+
+---
+
+## Quickstart & Python API Guide
+
+Protect script entry points with `if __name__ == "__main__":` when using `workers > 1`, as candidate fitting executes in isolated worker processes.
 
 ```python
 from pathlib import Path
-
 from fitcdf import (
-    analisar_dataset,
-    comparar_distribuicoes,
-    plotar_distribuicoes,
+    analyze_dataset,
+    catalog_snapshot,
+    compare_distributions,
+    plot_distributions,
 )
 
 
 def main() -> None:
-    # 1. Pasta ou arquivo CSV do seu dataset sem `diretorio_resultados`:
-    #    grava obrigatoriamente em ./fit_results_<nomedataset>
-    analise_padrao = analisar_dataset(
-        "examples/observations.csv",  # ou pasta do dataset + arquivo="meu_arquivo.csv"
-        colunas=["value"],
-        familias=["lognorm", "gamma", "norm"],
-        tipo="continuo",
-        metodo="verossimilhanca",
-        criterio="aic",
-        semente=20261028,
-        tempo_limite=30,
-        trabalhadores=1,
+    # 0. Inspect the native 56-family catalog
+    snapshot = catalog_snapshot()
+    print(
+        f"Catalog {snapshot['catalog_version']}: "
+        f"{snapshot['total_families']} families "
+        f"({snapshot['continuous_count']} continuous, {snapshot['discrete_count']} discrete)"
     )
-    coluna = analise_padrao["colunas"]["value"]
-    print("Estado:", coluna["estado"])
-    if "comparacao" in coluna:
-        vencedor = coluna["comparacao"]["classificacoes"][0]["ajustes"][0]
-        print(
-            "Vencedora:",
-            vencedor["familia"],
-            "AIC:",
-            vencedor["aic"],
-            "KS:",
-            vencedor["diagnosticos"]["ks"]["estatistica"],
-        )
-    pasta_feature = Path(analise_padrao["artefatos"]["features"]["value"])
-    print("Relatório gerado em:", pasta_feature / "relatorio.md")
 
-    # 2. Mesmo fluxo escolhendo uma pasta de resultados personalizada:
-    analisar_dataset(
+    # 1. Analyze a CSV or dataset folder WITHOUT results_dir
+    #    Automatically persists reports, tables, and plots to ./fit_results_<dataset_name>/
+    default_report = analyze_dataset(
+        "examples/observations.csv",  # or a directory path + file_name="data.csv"
+        columns=["value"],
+        families=["lognorm", "gamma", "norm"],
+        data_type="continuous",
+        method="mle",
+        criterion="aic",
+        seed=20261028,
+        workers=1,
+    )
+    winner = default_report["columns"]["value"]["comparison"]["rankings"][0]["fits"][0]
+    print(f"Winner: {winner['family']} | AIC={winner['aic']:.4f}")
+    print(f"Saved under: {default_report['artifacts']['directory']}")
+
+    # 2. Analyze with an explicit results_dir
+    custom_report = analyze_dataset(
         "examples/observations.csv",
-        colunas=["value"],
-        diretorio_resultados="minha_pasta_resultados",
-        familias=["lognorm", "gamma", "norm"],
-        tipo="continuo",
-        metodo="verossimilhanca",
-        criterio="aic",
-        semente=20261028,
-        tempo_limite=30,
-        trabalhadores=1,
+        columns=["value"],
+        results_dir=Path("custom_outputs"),
+        families=["lognorm", "gamma", "norm"],
+        data_type="continuous",
+        method="mle",
+        criterion="aic",
+        workers=1,
     )
+    print(f"Custom output: {custom_report['artifacts']['directory']}")
 
-    # 3. Amostra já em memória + plotagem seletiva:
-    observacoes = [0.4, 0.8, 1.1, 1.7, 2.1, 2.9, 3.8, 5.2, 6.4, 8.1]
-    comparacao = comparar_distribuicoes(
-        observacoes,
-        familias=["lognorm", "gamma", "norm"],
-        tipo="continuo",
-        semente=20261028,
-        trabalhadores=1,
+    # 3. Compare in-memory observations and generate selective comparison plots
+    observations = [0.4, 0.8, 1.1, 1.7, 2.1, 2.9, 3.8, 5.2, 6.4, 8.1]
+    comparison = compare_distributions(
+        observations,
+        families=["lognorm", "gamma", "norm"],
+        data_type="continuous",
+        method="mle",
+        criterion="aic",
+        workers=1,
     )
-    plotagem = plotar_distribuicoes(
-        observacoes,
-        "amostra_em_memoria",
-        comparacao,
-        comparacao["tentativas"],
-        diretorio_resultados="minha_pasta_resultados",
+    plot_output = plot_distributions(
+        observations,
+        "in_memory_sample",
+        comparison,
+        comparison["attempts"],
+        results_dir=Path("custom_outputs"),
+        image_format="png",
     )
-    print("Gráficos gerados em:", plotagem["diretorio"])
+    print(f"Selective plots written to: {plot_output['directory']}")
 
 
 if __name__ == "__main__":
     main()
 ```
 
-### Script pronto de exemplo (`examples/usar_biblioteca.py`)
+See [examples/use_library.py](examples/use_library.py) for a complete runnable script supporting `--input`, `--column`, `--file`, `--results`, and `--families`.
 
-O repositório inclui o script completo [examples/usar_biblioteca.py](examples/usar_biblioteca.py),
-que demonstra os três fluxos acima (pasta padrão `./fit_results_<nomedataset>`,
-pasta personalizada via `diretorio_resultados`, e comparação em memória com
-`comparar_distribuicoes` + `plotar_distribuicoes`) exibindo vencedora, AIC, KS e
-os caminhos exatos dos relatórios e gráficos gerados:
+### Public API Surface
 
-```sh
-# Execução imediata com a amostra mínima de exemplo (examples/observations.csv, coluna "value"):
-.venv/bin/python examples/usar_biblioteca.py
+| Entry Point | Purpose | Primary Inputs | Primary Output |
+| :--- | :--- | :--- | :--- |
+| `analyze_dataset` | End-to-end tabular CSV analysis, ranking, and artifact persistence | `path`, `columns`, `file_name`, `results_dir`, `families`, `data_type`, `method`, `criterion` | Structured report dict + persisted directory tree |
+| `compare_distributions` | In-memory univariate fitting, diagnostics, and ranking | `observations`, `families`, `data_type`, `method`, `criterion`, `workers`, `gof_replicates` | Comparison dict (`attempts`, `rankings`, `configuration`) |
+| `plot_distributions` | Selective multi-family PDF/PMF, CDF, and combined panel generation | `observations`, `feature_name`, `comparison_or_type`, `attempts_or_families`, `results_dir` | Dict with paths to `pdf`, `cdf`, `pdf_cdf`, `parameters.md`, `plot.json` |
+| `catalog_snapshot` / `list_available_families` / `get_distribution` | Inspect native distribution metadata and frozen evaluators | Optional `data_type` or `identifier` | Versioned JSON-serializable catalog or model instance |
+| `estimate_parameters` / `evaluate_model_adequacy` / `predict_quantiles` / `resample_parameter_uncertainty` | Lightweight closed-form inference and nonparametric percentile bootstrap | `observations`, `family`, `criterion`, `probabilities`, `repetitions`, `seed` | `InferenceResult`, Kolmogorov distance, quantile dict, 95% intervals |
 
-# Execução com o seu próprio arquivo CSV:
-.venv/bin/python examples/usar_biblioteca.py \
-  --entrada caminho/do/seu_dataset.csv \
-  --coluna nome_da_coluna
+---
 
-# Execução apontando para uma pasta com múltiplos CSVs e pasta de resultados própria:
-.venv/bin/python examples/usar_biblioteca.py \
-  --entrada caminho/da/pasta_dataset \
-  --arquivo meu_arquivo.csv \
-  --coluna nome_da_coluna \
-  --resultados minha_pasta_resultados \
-  --familias lognorm gamma norm
+## Complete Output Anatomy
+
+Every call to `analyze_dataset(..., save_artifacts=True)` creates a non-overwriting run directory with identical structure across continuous and discrete analyses:
+
+```text
+fit_results_<dataset_name>/                     # Default <cwd> destination (or custom results_dir)
+└── 20261129T182439-a1b2c3d4e5f6/               # Unique UTC timestamp + run identifier
+    ├── manifest.json                           # Run-level index, input profile, and feature map
+    └── <column_name>/                          # One isolated folder per analyzed column
+        ├── report.md                           # Full technical Markdown report with embedded plots
+        ├── result.json                         # Machine-readable schema v2.0 payload + parameter semantics
+        ├── results.csv                         # Semicolon-delimited ranking table across all attempts
+        ├── density.png                         # Histogram / empirical PMF vs. top fitted curves + rug
+        ├── cumulative.png                      # Empirical CDF vs. top fitted CDFs + max KS marker
+        ├── quantiles.png                       # Multi-model Q-Q diagnostic panel with 45-degree reference
+        ├── probabilities.png                   # Multi-model P-P diagnostic panel with discrepancy guide
+        ├── survival.png                        # Empirical vs. theoretical survival curve S(x) = 1 - F(x)
+        ├── criteria.png                        # Criterion score (AIC/AICc/BIC) + KS / CvM bar comparison
+        ├── series.png                          # Input-order trajectory, moving average, and marginal boxplot
+        ├── pdf.png                             # Standalone comparative PDF / PMF plot
+        ├── cdf.png                             # Standalone comparative CDF plot
+        └── models/                             # Dedicated folders for winner and qualifying alternatives
+            └── <method>/                       # e.g., mle, moments, quantiles, distance, spacings
+                └── <data_type>/                # continuous or discrete
+                    └── 01_<winner_family>/     # Rank-prefixed model directory
+                        ├── pdf.png             # Individual PDF / PMF plot for this single model
+                        ├── cdf.png             # Individual CDF + KS discrepancy plot for this single model
+                        └── report.md           # Parameter bounds, meanings, and auditable selection record
 ```
 
-`analisar_dataset` devolve um dicionário com o perfil do arquivo, o estado de
-cada coluna e os caminhos em `artefatos` (ou sem gravar arquivos se você passar
-`salvar_artefatos=False`). Quando há comparação, `classificacoes` contém os
-rankings e `tentativas` inclui também as falhas e incompatibilidades. Consulte
-sempre `coluna["estado"]` antes de acessar `comparacao` em dados próprios.
+---
 
-## Executar no terminal
+## Case Study 1: Continuous Data — NIST Simulated Weibull (`n = 500`)
 
-O comando principal de linha de comando é `fitcdf` (`distribution-lab` permanece
-disponível como alias de compatibilidade com as mesmas opções).
+This walkthrough fits 10 continuous families via Maximum Likelihood Estimation (`mle`) on the public NIST simulated Weibull benchmark (`valor`, `n = 500`, zero missing or non-finite values).
 
-`fitcdf analisar` recebe a pasta do seu dataset ou o caminho direto do arquivo CSV
-(com `--arquivo` opcional quando a pasta tiver mais de um CSV) e a seleção
-explícita das colunas em `--colunas`, gerando relatório, CSV de tentativas e
-gráficos por coluna. Este exemplo usa as mesmas três candidatas da análise em
-Python (substitua o caminho pelo seu próprio dataset):
+### Reproducible Code
 
-```sh
-# Informando o arquivo CSV diretamente:
-.venv/bin/fitcdf analisar dataset/nist_lognormal/dados.csv \
-  --colunas valor --familias lognorm gamma norm --tipo continuo \
-  --semente 20261028 --trabalhadores 1 --tempo-limite 30
+```python
+from fitcdf import analyze_dataset
 
-# Ou informando a pasta do dataset (use --arquivo se houver mais de um CSV na pasta):
-.venv/bin/fitcdf analisar dataset/nist_lognormal --arquivo dados.csv \
-  --colunas valor --familias lognorm gamma norm --tipo continuo \
-  --resultados minhas_saidas --semente 20261028 --trabalhadores 1 --tempo-limite 30
+report = analyze_dataset(
+    "dataset/nist_weibull_simulada/dados.csv",  # Replace with your own CSV path
+    columns=["valor"],
+    data_type="continuous",
+    families=[
+        "weibull_min",
+        "weibull_2p_left_trunc",
+        "gamma",
+        "lognorm",
+        "norm",
+        "expon",
+        "fatiguelife",
+        "burr12",
+        "fisk",
+        "rayleigh",
+    ],
+    method="mle",
+    criterion="aic",
+    seed=20261028,
+    workers=1,
+)
 ```
 
-O comando mínimo exige somente o dataset (pasta ou arquivo CSV) e `--colunas`.
-Por padrão, avalia o catálogo completo sob ambas as naturezas, estima por máxima
-verossimilhança, ordena por AIC e aplica 600 segundos por tentativa. **Quando
-`--resultados` não for informado, os resultados são gravados obrigatoriamente na
-pasta atual de execução em `fit_results_<nomedataset>`** (por exemplo,
-`./fit_results_dados/` para `dados.csv`), com subpastas próprias por execução e
-por feature, sem sobrescrever execuções anteriores. Para dados próprios, informe
-um CSV UTF-8 com cabeçalho e ao menos duas observações finitas distintas na
-coluna. `--separador` e `--decimal` permitem configurar o formato. O relatório
-registra células inválidas e ausências que impedem o ajuste.
+### Sample Summary & Observed Ranking
 
-**A solução inteira é agnóstica ao dataset.** Nome de coluna, dataset, caminho
-ou reconhecimento de valores de uma base não podem determinar famílias,
-hipóteses, parâmetros, limites, algoritmos ou backend. Os datasets em `dataset/`
-e os scripts em `scripts/` são usados somente no desenvolvimento e validação do
-repositório e não fazem parte da biblioteca instalada. O motor usa propriedades
-genéricas da amostra, do catálogo e dos recursos; renomear a coluna ou trocar o
-arquivo preservando os mesmos dados e opções não muda parâmetros, métricas ou
-ranking. Hipóteses e metadados científicos exigidos por um modelo são opções
-explícitas do usuário, como probabilidades ou número de ensaios da
-Poisson-binomial, e nunca regras especiais associadas a uma base conhecida.
+| Metric | `n` | Mean | Median | Std. Dev. | Min | Q1 | Q3 | Max |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`valor`** | `500` | `0.8991` | `0.8423` | `0.4487` | `0.005674` | `0.5749` | `1.1996` | `2.3209` |
 
-Valores inteiros também podem resultar de arredondamento de medidas contínuas,
-como nos [modelos STAR, DOI 10.1214/20-EJS1707](https://doi.org/10.1214/20-EJS1707).
-Um modelo inadequado pode apresentar métricas finitas ou bom ajuste aparente;
-o pipeline não usa isso como detector infalível de tipo. Famílias contínuas e
-discretas têm rankings separados, pois AIC de densidade e massa não permite
-comparação direta. Hipóteses e referências com DOI estão na
-[especificação 009](specs/009-padroes-e-natureza-dos-dados/especificacao.md).
+| Rank | Family | AIC | $\Delta\text{AIC}$ | Akaike Weight | BIC | KS ($D$) | CvM ($W^2$) | Free Params | Estimated Parameters |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **1** | **`rayleigh`** | **584.76** | **0.00** | **40.5%** | **588.97** | 0.0311 | 0.0874 | 1 | `loc=0.0`, `scale=0.7104` |
+| 2 | `weibull_min` | 585.03 | 0.27 | 35.4% | 593.45 | **0.0234** | **0.0301** | 2 | `c=2.0962`, `loc=0.0`, `scale=1.0138` |
+| 3 | `weibull_2p_left_trunc` | 587.01 | 2.25 | 13.2% | 599.65 | 0.0234 | 0.0301 | 3 | `c=2.0959`, `trunc_left=0.005674`, `scale=1.0138` |
+| 4 | `burr12` | 587.38 | 2.62 | 10.9% | 600.02 | 0.0242 | 0.0321 | 3 | `c=2.1075`, `d=100.0`, `scale=8.9848` |
+| 5 | `gamma` | 613.51 | 28.76 | <0.1% | 621.94 | 0.0514 | 0.3076 | 2 | `a=3.2757`, `loc=0.0`, `scale=0.2745` |
+| 6 | `norm` | 620.45 | 35.69 | <0.1% | 628.87 | 0.0586 | 0.3543 | 2 | `loc=0.8991`, `scale=0.4482` |
+| 7 | `fisk` | 662.01 | 77.26 | <0.1% | 670.44 | 0.0597 | 0.3809 | 2 | `c=2.9506`, `loc=0.0`, `scale=0.8146` |
+| 8 | `lognorm` | 717.57 | 132.81 | <0.1% | 726.00 | 0.0810 | 1.2233 | 2 | `s=0.6449`, `loc=0.0`, `scale=0.7659` |
+| 9 | `expon` | 895.60 | 310.84 | <0.1% | 899.81 | 0.2303 | 10.0066 | 1 | `loc=0.0`, `scale=0.8991` |
+| 10 | `fatiguelife` | 907.96 | 323.21 | <0.1% | 916.39 | 0.1844 | 5.9224 | 2 | `c=0.8203`, `loc=0.0`, `scale=0.6598` |
 
-Para consultar somente o ranking de uma coluna no terminal, use `comparar`.
-Aqui cada observação é a quantidade de dezenas pares em um concurso.
+> [!NOTE]
+> **Parsimony vs. raw discrepancy:** The NIST benchmark sample originates from a Weibull law with shape near $c = 2$ and scale near $1$. Because the Rayleigh distribution is the exact $c = 2$ special case of Weibull with 1 free parameter instead of 2 ($\sigma = \lambda / \sqrt{2} \approx 0.7071$), `rayleigh` attains the lowest AIC (`584.76`, closed-form MLE in `0.0021 s` and `0` optimizer evaluations), while `weibull_min` (`c = 2.0962`, `scale = 1.0138`) follows within $\Delta\text{AIC} = 0.27$ and records the lowest descriptive KS (`0.0234`) and Cramér-von Mises (`0.0301`) distances. Together, both models carry `75.9%` of the candidate-set Akaike weight.
 
-```sh
-.venv/bin/fitcdf comparar dataset/brasil_mega_sena/dados.csv \
-  --coluna quantidade_pares --tipo discreto --familias hypergeom binom poisson \
-  --limites dataset/brasil_mega_sena/limites_referencia.json
+#### Rank-1 Parameter Semantics (`models/mle/continuous/01_rayleigh/report.md`)
+
+| Parameter | Estimate | Status | Search Bounds | Statistical Meaning |
+| :--- | :---: | :---: | :---: | :--- |
+| `loc` | `0` | fixed | `[0; 0]` | Lower support endpoint of the Rayleigh distribution. |
+| `scale` | `0.7103543` | free | `[2.3151936e-06; 232.0868]` | Mode displacement above `loc`; positive dispersion parameter. |
+
+#### Real `results.csv` Excerpt (Top 4 Rows)
+
+```csv
+rank;distribution_name;family;data_type;method;status;eligible;criterion;score;delta;akaike_weight;log_likelihood;parameter_count;aic;aicc;bic;ks;cvm;ad;chi2;evaluations;duration_seconds;parameters;reason
+1;Rayleigh;rayleigh;continuous;mle;fitted;True;aic;584.7570277186096;0.0;0.4049762751371152;-291.3785138593048;1;584.7570277186096;584.7650598471237;588.9716358170318;0.031109701822733538;0.08743169138912257;0.5313783421218545;6.559999999999915;0;0.002052972005913034;loc=0.0, scale=0.7103542983076149;Exact closed-form maximum likelihood solution.
+2;Weibull Minimum;weibull_min;continuous;mle;fitted;True;aic;585.0251501227347;0.2681224041250516;0.35416655024832133;-290.51257506136733;2;585.0251501227347;585.04929499195;593.4543663195791;0.02340824250555862;0.030112355367573698;0.19779221722586726;7.920000000000018;405;0.03551086800871417;c=2.0961920780987904, loc=0.0, scale=1.0138095496123853;Numerical convergence confirmed by the optimizer.
+3;2-Parameter Left-Truncated Weibull;weibull_2p_left_trunc;continuous;mle;fitted;True;aic;587.0061115081867;2.249083789577071;0.1315367908341654;-290.50305575409334;3;587.0061115081867;587.0544986049608;599.6499358034532;0.02343063532686529;0.030122325421878135;1.5577151409848398;7.920000000000035;669;0.04877076399861835;c=2.095911618449196, trunc_left=0.005674428, loc=0.0, scale=1.013773666148315;Numerical convergence confirmed by the optimizer.
+4;Burr Type XII;burr12;continuous;mle;fitted;True;aic;587.3761232986986;2.619095580089038;0.10932014587429213;-290.6880616493493;3;587.3761232986986;587.4245103954728;600.0199475939652;0.02415898959163154;0.03213892841615452;0.21297891374877054;7.919999999999765;1458;0.11162301000149455;c=2.107455896579404, d=100.0, loc=0.0, scale=8.984801503325652;Numerical convergence confirmed by the optimizer.
 ```
 
-Para consultar o catálogo e a ajuda:
+### Visual Diagnostics Gallery (Continuous)
 
-```sh
-.venv/bin/fitcdf catalogo
-.venv/bin/fitcdf comparar --help
+#### 1. Comparative Density & Empirical CDF
+
+| Density (`density.png`) | Cumulative (`cumulative.png`) |
+| :---: | :---: |
+| ![NIST Weibull Density](docs/case_studies/nist_weibull/density.png) | ![NIST Weibull Cumulative](docs/case_studies/nist_weibull/cumulative.png) |
+
+*Top-ranked curves (`rayleigh`, `weibull_min`, `weibull_2p_left_trunc`, `burr12`) track the asymmetric empirical histogram and step CDF tightly across the entire domain, while `expon` and `norm` diverge visibly in the lower and upper tails.*
+
+#### 2. Quantile-Quantile & Probability-Probability Diagnostics
+
+| Quantiles Q-Q (`quantiles.png`) | Probabilities P-P (`probabilities.png`) |
+| :---: | :---: |
+| ![NIST Weibull Q-Q](docs/case_studies/nist_weibull/quantiles.png) | ![NIST Weibull P-P](docs/case_studies/nist_weibull/probabilities.png) |
+
+*Q-Q points diagnose tail agreement in original data units; P-P points expose deviations in central probability mass. Both plots confirm alignment along the $45^\circ$ identity line for the Weibull/Rayleigh family cluster.*
+
+#### 3. Tail Survival & Selection Criteria Comparison
+
+| Survival Function (`survival.png`) | Information Criteria & Discrepancies (`criteria.png`) |
+| :---: | :---: |
+| ![NIST Weibull Survival](docs/case_studies/nist_weibull/survival.png) | ![NIST Weibull Criteria](docs/case_studies/nist_weibull/criteria.png) |
+
+*The survival panel isolates upper-tail decay ($S(x) = 1 - F(x)$). The criteria panel displays the sharp separation between the top four models ($\text{AIC} \in [584.8, 587.4]$) and the remaining candidates ($\text{AIC} \ge 613.5$).*
+
+#### 4. Standalone Comparative PDF/CDF & Exclusive Rank-1 Model Inspection
+
+| Comparative PDF (`pdf.png`) | Comparative CDF (`cdf.png`) |
+| :---: | :---: |
+| ![NIST Weibull PDF](docs/case_studies/nist_weibull/pdf.png) | ![NIST Weibull CDF](docs/case_studies/nist_weibull/cdf.png) |
+
+| Exclusive Winner PDF (`models/.../01_rayleigh/pdf.png`) | Exclusive Winner CDF (`models/.../01_rayleigh/cdf.png`) |
+| :---: | :---: |
+| ![NIST Winner PDF](docs/case_studies/nist_weibull/model_winner_pdf.png) | ![NIST Winner CDF](docs/case_studies/nist_weibull/model_winner_cdf.png) |
+
+*Dedicated model artifacts under `models/mle/continuous/01_rayleigh/` isolate the rank-1 fit without visual clutter and mark the exact maximum Kolmogorov-Smirnov discrepancy coordinate.*
+
+#### 5. Observation-Order Trajectory & Marginal Dispersion (`series.png`)
+
+![NIST Weibull Series](docs/case_studies/nist_weibull/series.png)
+
+*Verifies absence of strong drift, structural breaks, or non-stationarity across row order before trusting an i.i.d. univariate model.*
+
+---
+
+## Case Study 2: Discrete Count Data — CAIXA Lotofácil (`n = 500`)
+
+This walkthrough fits 6 discrete probability laws via Maximum Likelihood Estimation (`mle`) to the count of even numbers drawn per contest in the public CAIXA Lotofácil dataset (`quantidade_pares`, `n = 500`, integer counts in `[3, 11]`).
+
+### Reproducible Code
+
+```python
+from fitcdf import analyze_dataset
+
+report = analyze_dataset(
+    "dataset/brasil_lotofacil/dados.csv",  # Replace with your own CSV path
+    columns=["quantidade_pares"],
+    data_type="discrete",
+    families=["hypergeom", "binom", "poisson", "nbinom", "betabinom", "geom"],
+    method="mle",
+    criterion="aic",
+    seed=20261028,
+    workers=1,
+)
 ```
 
-## Configurar a comparação
+### Sample Summary & Observed Ranking
 
-| Decisão | Opção Python | Opção CLI |
-| --- | --- | --- |
-| Selecionar CSV em uma pasta | `arquivo="dados.csv"` (opcional se houver só 1 CSV) | `--arquivo dados.csv` |
-| Escolher pasta de resultados | `diretorio_resultados="minha_pasta"` (omissão grava em `<cwd>/fit_results_<nomedataset>`) | `--resultados minha_pasta` (omissão grava em `<cwd>/fit_results_<nomedataset>`) |
-| Delimitar as candidatas | `familias`, `excluidas` | `--familias`, `--excluir` |
-| Avaliar massa, densidade ou ambas | `tipo="discreto"`, `"continuo"` ou `"ambos"` | `--tipo discreto`, `continuo` ou `ambos` |
-| Definir a estimação | `metodo` | `--metodo verossimilhanca`, `momentos`, `quantis`, `distancia`, `espacamentos` ou `todos` |
-| Ordenar ajustes por verossimilhança | `criterio="aic"`, `"aicc"` ou `"bic"` | `--ordenar-por aic`, `aicc` ou `bic` |
-| Delimitar ou fixar parâmetros | `limites={"uniform": {"loc": [0, 0], "scale": [1, 1]}}` | `--limites caminho.json` |
-| Reproduzir a parte aleatória | `semente=20261028` | `--semente 20261028` |
-| Pedir calibração de aderência | `replicas_aderencia=19` | `--replicas-aderencia 19` |
-| Limitar a execução | `tempo_limite=30`, `orcamento=6000` | `--tempo-limite 30 --orcamento 6000` |
+| Metric | `n` | Unique Integers | Mean | Median | Std. Dev. | Min | Q1 | Q3 | Max |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`quantidade_pares`** | `500` | `9` | `7.054` | `7.0` | `1.2272` | `3` | `6` | `8` | `11` |
 
-O mapa de limites usa família, parâmetro e intervalo `[inferior, superior]`.
-Extremos iguais fixam o parâmetro. No exemplo a seguir, a uniforme de referência
-da RAND tem `loc=0` e `scale=1`. O BIC desta execução usa esses parâmetros fixos
-e os parâmetros livres da normal. Examine os limites efetivos no relatório.
-[Ficha da referência uniforme](dataset/nist_uniforme/metadados.json).
+| Rank | Family | AIC | $\Delta\text{AIC}$ | Akaike Weight | BIC | KS ($D$) | Chi-Square ($\chi^2$) | Free Params | Estimated Parameters |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **1** | **`hypergeom`** | **1629.99** | **0.00** | **100.0%** | **1642.63** | **0.0090** | **0.5430** | 3 | `M=24`, `n=13`, `N=13`, `loc=0` |
+| 2 | `binom` | 1691.07 | 61.08 | <0.1% | 1699.50 | 0.0737 | 49.1709 | 2 | `n=11`, `p=0.6413`, `loc=0` |
+| 3 | `betabinom` | 1707.54 | 77.55 | <0.1% | 1720.18 | 0.0811 | 60.0730 | 3 | `n=11`, `a=100.0`, `b=56.1593`, `loc=0` |
+| 4 | `poisson` | 2010.07 | 380.08 | <0.1% | 2014.29 | 0.1959 | 324.2543 | 1 | `mu=7.054`, `loc=0` |
+| 5 | `nbinom` | 2039.16 | 409.17 | <0.1% | 2047.59 | 0.2047 | 349.7219 | 2 | `n=100`, `p=0.9341`, `loc=0` |
+| 6 | `geom` | 2881.10 | 1251.11 | <0.1% | 2885.32 | 0.4475 | 1522.9788 | 1 | `p=0.1418`, `loc=0` |
 
-```sh
-.venv/bin/fitcdf comparar dataset/nist_uniforme/dados.csv \
-  --coluna valor --tipo continuo --familias uniform norm --ordenar-por bic \
-  --limites dataset/nist_uniforme/limites_referencia.json --detalhes
+> [!NOTE]
+> **Finite-population sampling without replacement:** Lotofácil draws 15 distinct integers from $\{1, \dots, 25\}$ (12 even, 13 odd), generating strong underdispersion relative to Poisson ($\sigma^2 = 1.506 \ll \mu = 7.054$) and sub-binomial variance. Without receiving domain rules or population constants, `fitcdf`'s discrete integer coordinate-ascent MLE identifies `hypergeom` cleanly as rank 1 ($\Delta\text{AIC} = 61.08$ ahead of `binom`, $\text{KS} = 0.0090$, $\chi^2 = 0.5430$).
+
+#### Rank-1 Parameter Semantics (`models/mle/discrete/01_hypergeom/report.md`)
+
+| Parameter | Estimate | Status | Search Bounds | Statistical Meaning |
+| :--- | :---: | :---: | :---: | :--- |
+| `M` | `24` | free | `[11; 211]` | Total finite population size. |
+| `n` | `13` | free | `[11; 211]` | Number of success items contained in the population. |
+| `N` | `13` | free | `[11; 211]` | Number of draws taken without replacement from the population. |
+| `loc` | `0` | fixed | `[0; 0]` | Integer support shift of the Hypergeometric distribution. |
+
+#### Real `results.csv` Excerpt (All 6 Candidates)
+
+```csv
+rank;distribution_name;family;data_type;method;status;eligible;criterion;score;delta;akaike_weight;log_likelihood;parameter_count;aic;aicc;bic;ks;cvm;ad;chi2;evaluations;duration_seconds;parameters;reason
+1;Hypergeometric;hypergeom;discrete;mle;fitted;True;aic;1629.9906373434392;0.0;0.9999999999999456;-811.9953186717196;3;1629.9906373434392;1630.0390244402133;1642.6344616387057;0.00898102032575021;;;0.5430411347522714;3901;0.2792597380030202;M=24.0, n=13.0, N=13.0, loc=0.0;Discrete coordinate ascent confirmed local integer optimum.
+2;Binomial;binom;discrete;mle;fitted;True;aic;1691.072311056169;61.08167371272975;5.4485768468228833e-14;-843.5361555280845;2;1691.072311056169;1691.0964559253841;1699.5015272530134;0.07374937295177553;;;49.170926813442826;86;0.01074589800555259;n=11.0, p=0.6412727272727273, loc=0.0;Integer profile likelihood optimum confirmed.
+3;Beta-Binomial;betabinom;discrete;mle;fitted;True;aic;1707.538782368862;77.54814502542285;1.4475523102981843e-17;-850.769391184431;3;1707.538782368862;1707.5871694656362;1720.1826066641286;0.0810891010880459;;;60.07298811135537;1953;0.26946926199889276;n=11.0, a=100.0, b=56.15930574131827, loc=0.0;Numerical convergence confirmed for Beta-Binomial MLE.
+4;Poisson;poisson;discrete;mle;fitted;True;aic;2010.0722146885432;380.08157734510405;2.9264030648181227e-83;-1004.0361073442716;1;2010.0722146885432;2010.0802468170573;2014.2868227869653;0.1958648434123472;;;324.2542946330647;0;0.002458502000081353;mu=7.054, loc=0.0;Exact closed-form maximum likelihood solution.
+5;Negative Binomial;nbinom;discrete;mle;fitted;True;aic;2039.1565570731866;409.16591972974743;1.4149771910928852e-89;-1017.5782785365933;2;2039.1565570731866;2039.1807019424018;2047.585773270031;0.2046550976513478;;;349.72186501439853;885;0.08835859200917184;n=100.0, p=0.9341080180869115, loc=0.0;Numerical convergence confirmed by the optimizer.
+6;Geometric;geom;discrete;mle;fitted;True;aic;2881.1038426454343;1251.113205301995;2.1096934306115665e-272;-1439.5519213227171;1;2881.1038426454343;2881.1118747739483;2885.3184507438564;0.4474648943889153;;;1522.9787651224324;0;0.0032135789952008054;p=0.14176353841791892, loc=0.0;Exact closed-form maximum likelihood solution.
 ```
 
-Momentos, quantis e distância são experimentais em famílias contínuas. Seus
-rankings usam a discrepância descritiva de Cramér–von Mises. `espacamentos`
-contínuo usa a média negativa dos logaritmos dos espaçamentos acumulados,
-com bordas e empates tratados pela regra comum do RF10. O ranking discreto
-permanece em grupo separado. As famílias discretas podem oferecer
-verossimilhança e espaçamentos conforme o catálogo. A Poisson-binomial exige
-configuração própria. [Opções por família e escala de ordenação](specs/001-ranking-distribuicoes/especificacao.md).
+### Visual Diagnostics Gallery (Discrete)
 
-Para ordenar pelo objetivo de espaçamentos, informe o método explicitamente.
+#### 1. Comparative Probability Mass & Step CDF
 
-```sh
-.venv/bin/fitcdf comparar dataset/nist_lognormal/dados.csv \
-  --coluna valor --tipo continuo --familias lognorm weibull_2p_trunc_esq \
-  --metodo espacamentos --semente 20261028 --tempo-limite 30
-```
+| Empirical vs. Fitted PMF (`density.png`) | Step CDF Comparison (`cumulative.png`) |
+| :---: | :---: |
+| ![Lotofacil PMF](docs/case_studies/lotofacil_discrete/density.png) | ![Lotofacil Cumulative](docs/case_studies/lotofacil_discrete/cumulative.png) |
 
-Por padrão, `replicas_aderencia=0` mantém diagnósticos descritivos. Com réplicas
-positivas, o bootstrap paramétrico simula do modelo ajustado e repete a
-estimação em cada réplica quando aplicável. A rodada abaixo exercita o caminho
-de calibração. Dezenove réplicas oferecem resolução limitada para valores-p.
-Confira as réplicas válidas, as falhas e as hipóteses antes de interpretar o
-resultado. O prazo por tentativa inclui o bootstrap.
+*`hypergeom` reproduces both the peak probability at $x = 7$ and the narrow dispersion across $x \in [3, 11]$, whereas `binom`, `poisson`, and `nbinom` visibly flatten the center and over-allocate probability mass to the tails.*
 
-```sh
-.venv/bin/fitcdf comparar dataset/nist_lognormal/dados.csv \
-  --coluna valor --tipo continuo --familias lognorm --semente 20261028 \
-  --replicas-aderencia 19 --tempo-limite 30 --detalhes
-```
+#### 2. Discrete Q-Q & P-P Diagnostics
 
-## Interpretar ranking e diagnósticos
+| Discrete Q-Q (`quantiles.png`) | Discrete P-P (`probabilities.png`) |
+| :---: | :---: |
+| ![Lotofacil Q-Q](docs/case_studies/lotofacil_discrete/quantiles.png) | ![Lotofacil P-P](docs/case_studies/lotofacil_discrete/probabilities.png) |
 
-Leia primeiro o destaque da primeira colocada pelo critério e depois compare a
-diferença de pontuação e o suporte relativo das alternativas. Em um grupo
-comparável, **o menor AIC ou BIC ocupa a primeira posição** no ranking pelo
-respectivo critério. O percentual de Akaike é suporte relativo entre as
-candidatas, e não probabilidade de a distribuição ser verdadeira. Se apenas uma
-candidata participa, 100% decorre da normalização. A conclusão deve indicar junto
-do resultado se a adequação absoluta ainda não foi confirmada por teste calibrado.
+*In the P-P panel, `hypergeom` lies directly on the diagonal across every integer support point, while overdispersed count laws exhibit pronounced S-shaped departures.*
 
-As decisões têm consequências diferentes:
+#### 3. Discrete Survival & Criteria Separation
 
-| Decisão | O que verificar |
-| --- | --- |
-| Participa da comparação | Pontuação finita e verificações de restrição; isso não é aprovação estatística da aderência. |
-| Ajuste com ressalva | Regra e evidência, como proximidade de limite artificial ou extremo do suporte estimado. O aviso não prova invalidade nem bloqueia automaticamente a comparação. |
-| Estimativa excluída | Motivo numérico ou estrutural explícito, como log-probabilidade não finita, singularidade detectada ou otimização não concluída. Métricas já calculadas continuam disponíveis. |
-| Não aplicável por suporte | Condição exigida pela família e evidência dos dados: por exemplo, quantos valores são fracionários quando a família exige inteiros. Nenhum valor é arredondado. |
-| Cálculo não concluído | Motivo informado pelo provedor, prazo ou interrupção. Não interpretar ausência de métricas como ajuste ruim calculado. |
+| Survival Function (`survival.png`) | AIC & Descriptive Discrepancies (`criteria.png`) |
+| :---: | :---: |
+| ![Lotofacil Survival](docs/case_studies/lotofacil_discrete/survival.png) | ![Lotofacil Criteria](docs/case_studies/lotofacil_discrete/criteria.png) |
 
-AIC e BIC combinam a log-verossimilhança maximizada com uma penalização por
-parâmetros livres. Compare esses valores na mesma amostra, natureza e grupo
-de estimação. KS mede a maior diferença absoluta entre a ECDF e a CDF ajustada.
-Um KS de `0,081` representa 8,1 pontos percentuais de afastamento máximo.
-As medidas podem ordenar as mesmas candidatas de formas diferentes.
+*The criteria panel quantifies the decisive $\Delta\text{AIC} = 61.08$ gap separating `hypergeom` from the runner-up `binom`.*
 
-```sh
-.venv/bin/fitcdf comparar dataset/nist_normal/dados.csv \
-  --coluna valor --tipo continuo --familias norm logistic --semente 20261028 \
-  --tempo-limite 30
-```
+#### 4. Standalone Comparative PMF/CDF & Exclusive Rank-1 Model Inspection
 
-Na amostra RAND de 500 observações, a normal foi a primeira colocada pelo AIC
-(`1442,76` contra `1452,53`). A logística foi a **mais aderente segundo KS**
-(`0,0369` contra `0,0398`). As duas estimam dois parâmetros. Nesse caso, a
-logística reduziu a discrepância máxima da acumulada, enquanto a normal
-obteve log-verossimilhança maior. Leia a posição pelo critério solicitado e use
-o KS e os gráficos para examinar onde o modelo difere dos dados. Uma restrição
-numérica pode excluir uma candidata com KS menor. A adequação absoluta exige
-um teste calibrado com hipóteses aplicáveis. [Proveniência da amostra normal](dataset/nist_normal/metadados.json).
+| Comparative PMF (`pdf.png`) | Comparative CDF (`cdf.png`) |
+| :---: | :---: |
+| ![Lotofacil Standalone PMF](docs/case_studies/lotofacil_discrete/pdf.png) | ![Lotofacil Standalone CDF](docs/case_studies/lotofacil_discrete/cdf.png) |
 
-Uma observação positiva próxima de zero não invalida, por si só, Exponencial,
-Gama ou Weibull com localização fixada em zero. Suporte natural conhecido,
-extremo estimado e limite artificial da busca são objetos diferentes. O corte
-universal de `0,01%` da amplitude não demonstra regularidade e deixa de ser regra
-de exclusão. A proximidade de limites motiva análise de sensibilidade, sem
-anunciar que o produto executou reajustes que não ocorreram. Fundamentação:
-[Cavanaugh e Neath, DOI 10.1002/wics.1460](https://doi.org/10.1002/wics.1460) e
-[Mitchell, Allman e Rhodes, preprint, DOI 10.48550/arXiv.2211.04136](https://doi.org/10.48550/arXiv.2211.04136).
+| Exclusive Winner PMF (`models/.../01_hypergeom/pdf.png`) | Exclusive Winner CDF (`models/.../01_hypergeom/cdf.png`) |
+| :---: | :---: |
+| ![Lotofacil Winner PMF](docs/case_studies/lotofacil_discrete/model_winner_pdf.png) | ![Lotofacil Winner CDF](docs/case_studies/lotofacil_discrete/model_winner_cdf.png) |
 
-Os parâmetros recebem significado conforme a família: `p` na Hiperbólica
-generalizada é um parâmetro de cauda e pode ser negativo; não é uma probabilidade
-de sucesso. `c` em Bradford não é automaticamente o coeficiente Weibull.
-Crystal Ball informa a transição entre o núcleo gaussiano e sua cauda; quando
-ela fica fora dos dados, a informação sobre os parâmetros da cauda pode ser
-limitada. Uma população grande tampouco demonstra independência ou homogeneidade.
-O [parecer e os requisitos científicos](specs/011-regularidade-suporte-e-parametros/especificacao.md)
-registram os exemplos observados, as correções e sua aceitação.
+*Dedicated winner plots under `models/mle/discrete/01_hypergeom/` confirm sub-percent empirical-to-theoretical CDF discrepancy ($\text{KS} = 0.0090$).*
 
-### Parâmetros e métricas explicados
+#### 5. Contest-Order Trajectory & Marginal Dispersion (`series.png`)
 
-Para cada distribuição, o `relatorio.md` e o console com `--detalhes`
-mostram cada parâmetro com rótulo, significado, valor,
-intervalo de busca e se é livre ou fixo, e cada métrica com valor e
-significado. O `resultado.json` traz o mesmo conteúdo em `semantica`.
+![Lotofacil Series](docs/case_studies/lotofacil_discrete/series.png)
 
-| Métrica | O que significa |
-| --- | --- |
-| log L | Soma dos logaritmos das densidades ou massas para observações independentes. Valores maiores favorecem ajustes ao comparar a mesma amostra e a mesma medida. |
-| k | Parâmetros livres; fixos não contam. |
-| AIC = 2k − 2 log L | Critério de informação. Em seu grupo, o menor valor fica em primeiro. |
-| AICc | Correção de amostra finita, disponível para n > k + 1. Sua validade depende do modelo. |
-| BIC = k ln n − 2 log L | Penalização de ln n por parâmetro livre. Em seu grupo, o menor valor fica em primeiro. |
-| Δ | Diferença para a primeira colocada, na unidade do critério de ordenação. |
-| wᵢ | Peso de Akaike normalizado entre as candidatas do ranking por AIC. |
-| KS, CvM, AD, χ² | Discrepâncias descritivas entre dados e modelo quando aplicáveis. [Referências](docs/references.md) |
+*Confirms stable integer draw counts across all 500 contests with no drift in the moving average.*
 
-### Análise e marcação gráfica de Kolmogorov-Smirnov (KS) no CDF
+---
 
-A estatística de Kolmogorov–Smirnov mede a discrepância uniforme máxima entre
-a função de distribuição empírica $F_n(x)$ e a CDF ajustada $F(x)$.
+## Native Statistical Core & Scientific References
 
-$$D_{KS} = \sup_{x \in \mathbb{R}} |F_n(x) - F(x)|$$
+`fitcdf` implements its own statistical core (`fitcdf_core`, catalog schema `2.0`, `56` families) with **zero imports from `scipy.stats` or `scikit-learn`** anywhere in `src/fitcdf/`. Core autonomy is continuously verified under quality gate **`GQ13`** via both AST source inspection and a clean-virtualenv wheel smoke test that installs a `sitecustomize.py` import blocker rejecting `scipy.stats` and `sklearn` across both the main process and all worker subprocesses.
 
-Nos gráficos de CDF, “Mais aderente segundo KS” identifica a candidata com o
-menor KS descritivo entre as avaliadas para a anotação. O segmento em $x^*$ liga
-o par de acumuladas avaliado no ponto ou seus limites à esquerda, conforme o
-lado em que ocorre o maior afastamento.
-O ranking mantém o critério de ordenação escolhido. Valores-p exigem
-calibração apropriada. [Especificação do KS](specs/007-analise-grafica-kolmogorov-smirnov/especificacao.md).
+### Native Catalog Breakdown (56 Families)
 
-## Controlar análise e apresentação
+| Category | Count | Families |
+| :--- | :---: | :--- |
+| **Standard Continuous** | 40 | `anglit`, `beta`, `burr12`, `cauchy`, `chi2`, `cosine`, `crystalball`, `erlang`, `expon`, `exponnorm`, `f`, `fatiguelife`, `fisk`, `gamma`, `genextreme`, `gennorm`, `genpareto`, `gompertz`, `gumbel_l`, `gumbel_r`, `halfcauchy`, `halfnorm`, `invgamma`, `invgauss`, `laplace`, `logistic`, `lognorm`, `lomax`, `maxwell`, `nakagami`, `norm`, `pareto`, `rayleigh`, `skewnorm`, `t`, `triang`, `tukeylambda`, `uniform`, `weibull_max`, `weibull_min` |
+| **Unidirectional Truncated Weibull** | 4 | `weibull_2p_left_trunc`, `weibull_2p_right_trunc`, `weibull_3p_left_trunc`, `weibull_3p_right_trunc` |
+| **Standard Discrete** | 11 | `bernoulli`, `betabinom`, `binom`, `geom`, `hypergeom`, `logser`, `nbinom`, `planck`, `poisson`, `randint`, `zipf` |
+| **Explicit-Trial Discrete** | 1 | `poisson_binomial` |
 
-O padrão é estimação por verossimilhança e ordenação por AIC crescente.
-A apresentação usa **Rich** para organizar contexto, acompanhamento, ranking,
-auditoria das tentativas e conclusão em painéis e tabelas adaptáveis. O ranking
-lista todas as posições por padrão; `--limite N` restringe a exibição e
-`--detalhes` mostra parâmetros e métricas com seus significados.
+### Five Native Estimation Methods
 
-Antes de iniciar os ajustes, confira o resumo da feature: observações válidas,
-ausentes e inválidas, faixa entre mínimo e máximo, média, mediana, desvio padrão,
-primeiro e terceiro quartis e quantidade de valores fracionários. Essa leitura
-permite verificar se a coluna e a escala correspondem ao que você pretende
-analisar; valores ausentes não são removidos silenciosamente para viabilizar
-uma análise.
+| Method | Identifier | Description |
+| :--- | :--- | :--- |
+| **Maximum Likelihood** | `mle` | Closed-form analytic MLE where available; bounded multi-start numerical log-likelihood maximization and discrete integer profile/coordinate ascent otherwise. |
+| **Method of Moments** | `moments` | Matches theoretical mean, variance, skewness, or kurtosis to empirical sample moments. |
+| **Quantile Matching** | `quantiles` | Minimizes squared discrepancies between empirical and theoretical quantiles across symmetric probability grids. |
+| **Minimum Distance** | `distance` | Minimizes empirical-to-theoretical CDF distance (Cramér-von Mises / Kolmogorov criteria). |
+| **Maximum Product of Spacings** | `spacings` | Maximizes the geometric mean of CDF spacings between ordered continuous observations (Cheng & Amin). |
 
-No acompanhamento, cada distribuição informa explicitamente o método e suas
-subetapas: preparação, estimação, parâmetros obtidos e diagnósticos. As subetapas
-têm recuo e destaque próprios. Os coeficientes aparecem quando a estimação os
-produz; uma família incompatível pode terminar ainda na preparação. Mesmo com
-trabalhadores paralelos, cada evento identifica distribuição e método, permitindo
-acompanhar mensagens intercaladas. Cada tentativa tem prazo máximo de dez minutos.
+### Scientific References
 
-O acompanhamento deve manter o **líder provisório** entre ajustes já concluídos,
-separado por feature, método e natureza contínua/discreta. Esse líder pode mudar
-à medida que outras famílias terminam; não é acompanhado de peso de Akaike
-parcial como se fosse confiança definitiva. As setas ajudam a ler as métricas:
-`↓` significa que menor é melhor naquele grupo; `↑` indica maior, como na
-log-verossimilhança. Parâmetros, tempo e contagens não recebem seta de qualidade.
+The mathematical definitions, support domains, parameterizations, and estimation foundations of the native core follow:
 
-Em terminal compatível, um indicador de atividade de zero a dez pontos pode
-mostrar que uma tarefa continua ativa, com tempo e etapa corrente. Ele não é
-percentual concluído nem prova de uma nova avaliação do otimizador. O painel
-da líder provisória permanece na área de acompanhamento,
-com método, critério, pontuação e ressalvas, enquanto outras famílias são
-estimadas. Rich Live atualiza essa região e mantém os eventos no histórico.
-Todos os painéis adaptam o corpo e títulos longos à largura atual. Em janelas
-baixas, o painel completo é publicado no histórico, sem cortar conteúdo,
-imediatamente e depois a cada 15 segundos; ao ampliar a janela, o modo vivo retorna.
-A região transitória é limpa no encerramento.
-Arquivos, pipes e `--sem-progresso` não recebem animação repetitiva.
+- **Balakrishnan, N., & Nevzorov, V. B. (2003).** *A Primer on Statistical Distributions.* Wiley-Interscience.
+- **Thomopoulos, N. T. (2017).** *Statistical Distributions: Applications and Parameter Estimates.* Springer International Publishing.
+- Additional bibliographic notes on information criteria (AIC/AICc/BIC), goodness-of-fit diagnostics, and operational alternative selection are documented in [docs/references.md](docs/references.md).
 
-Números usam milhares e vírgula decimal (`210.623,75`), sem notação científica.
-Telas estreitas recebem cartões verticais, preservando nomes e valores. Cores
-são opcionais em terminais compatíveis; `--sem-cor` e `NO_COLOR` as desativam.
-Arquivos e pipes recebem saída sem ANSI. O andamento fica em `stderr`, sem
-ETA linear; o heartbeat é restrito à linha transitória de um TTY e
-`--sem-progresso` o desativa junto dos eventos. A precisão numérica
-integral permanece no JSON.
+---
 
-Ao final, abra a pasta indicada para cada feature: comece por `relatorio.md`,
-compare `densidade.png`, `acumulada.png` e `quantis.png`, e examine os demais
-gráficos listados na conclusão. `resultados.csv` permite filtrar tentativas e
-`resultado.json` preserva os detalhes numéricos. O
-[contrato do console](specs/010-console-legivel/especificacao.md) especifica
-regras, evidências e cenários de validação. A adoção de Rich se apoia nas
-[capacidades de tabelas adaptáveis documentadas](https://rich.readthedocs.io/en/stable/tables.html);
-a comparação com bibliotecas interativas está na especificação.
+## Release & PyPI Trusted Publishing (OIDC)
 
-## Weibull truncadas (2P e 3P, à esquerda e à direita)
+Package publishing is automated through [`.github/workflows/publish-pypi.yml`](.github/workflows/publish-pypi.yml) using PyPI Trusted Publishing (OpenID Connect) without long-lived API tokens:
 
-As quatro extensões usam a Weibull condicionada ao intervalo retido. Para
-$x>\gamma$ e $z=(x-\gamma)/\sigma$, a Weibull completa tem
-$F(x)=1-e^{-z^c}$. Para $x\le\gamma$, vale $F(x)=0$.
-[Parametrização e fórmulas](specs/006-weibull-truncada-e-plotagem/especificacao.md).
-
-| Identificador | Parâmetros | Suporte | Densidade |
-| --- | --- | --- | --- |
-| `weibull_2p_trunc_esq` | `c`, `trunc_esq` ($t_L$), `scale`; `loc=0` fixo | $[t_L,\infty)$ | $f(x)/S(t_L)$ |
-| `weibull_2p_trunc_dir` | `c`, `trunc_dir` ($t_R$), `scale`; `loc=0` fixo | $(0,t_R]$ | $f(x)/F(t_R)$ |
-| `weibull_3p_trunc_esq` | `c`, `trunc_esq`, `loc` ($\gamma$), `scale` | $[t_L,\infty)$ | $f(x)/S(t_L)$ |
-| `weibull_3p_trunc_dir` | `c`, `trunc_dir`, `loc` ($\gamma$), `scale` | $(\gamma,t_R]$ | $f(x)/F(t_R)$ |
-
-```sh
-.venv/bin/fitcdf comparar dataset/nist_fadiga_aluminio/dados.csv --coluna valor \
-  --familias weibull_min weibull_2p_trunc_esq weibull_2p_trunc_dir weibull_3p_trunc_esq weibull_3p_trunc_dir
-```
-
-- Com corte livre e extremo amostral admissível, a verossimilhança condicional
-  leva o corte esquerdo ao mínimo e o direito ao máximo. Esse resultado se
-  refere ao corte. A estimação da locação tem restrições próprias.
-  [Charernkavanich e Cohen, 1984](https://doi.org/10.1080/03610928408828723).
-- As versões 2P exigem dados estritamente positivos (`loc=0`).
-- Na 3P à esquerda com forma 1, a distribuição condicional independe de
-  `loc` para um mesmo corte e escala. Esse caso ilustra por que a posição no
-  ranking e a identificação dos parâmetros precisam de avaliações próprias.
-
-## Plotar distribuições escolhidas
-
-`plotar` (e `plotar_distribuicoes` na API pública em `fitcdf`, com alias
-`distribution_lab`) desenha
-somente as famílias que você escolher (até 10) sobre os **dados reais**:
-histograma e PDF/PMF ajustadas, e a **linha dos dados acumulados** (ECDF em
-degraus) com banda DKW 95% e as CDFs ajustadas. Assim como `analisar`, aceita o
-caminho direto do CSV ou a pasta do dataset (com `--arquivo` opcional quando a
-pasta contiver mais de um CSV).
-
-```sh
-# Ajusta só as famílias escolhidas
-.venv/bin/fitcdf plotar dataset/nist_fadiga_aluminio/dados.csv --coluna valor \
-  --familias weibull_min weibull_2p_trunc_esq weibull_3p_trunc_dir fatiguelife
-
-# Reutiliza parâmetros já estimados pelo analisar (sem reajuste)
-.venv/bin/fitcdf plotar dataset/nist_fadiga_aluminio --arquivo dados.csv --coluna valor \
-  --familias weibull_min,weibull_2p_trunc_esq \
-  --resultado fit_results_dados/<execucao>/<feature>/resultado.json --formato-imagem svg
-```
-
-Saída em `<pasta_resultados>/plot-<UTC>-<id>/<feature>/` — em que
-`<pasta_resultados>` é a pasta informada em `--resultados` /
-`diretorio_resultados` ou, se omitida, obrigatoriamente
-`<pasta_atual>/fit_results_<nomedataset>`: `pdf`, `cdf`, `pdf_cdf`
-(`png` 200 DPI, `pdf` ou `svg`), `parametros.md` e `plotagem.json`. A marcação
-“Mais aderente segundo KS” destaca a curva com menor KS do conjunto plotado.
-Use `--sem-marcacao-ks` para omitir a anotação. Famílias ausentes do
-`--resultado` ou que falharam são listadas com motivo. Em um ajuste novo, Δ
-e pesos pertencem ao ranking ajustado no comando. Ao reutilizar `--resultado`,
-os valores exportados refletem os rankings de origem.
-
-Execução real com a base NIST de fadiga do alumínio (n = 101):
-
-![PDF e CDF das Weibull sobre os dados reais](docs/imagens/plotar_fadiga_aluminio.png)
-
-## Limites numéricos e ocorrências
-
-Os ajustes usam busca com limites finitos, localizações fixas ou estimadas
-conforme a família e sementes reproduzíveis. Consulte
-[provedor científico](docs/provedor-cientifico.md) para as regras completas.
-Os limites influenciam os resultados; use `--detalhes` para inspecioná-los ou
-`--limites examples/limites.json` para personalizar intervalos e parâmetros fixos.
-
-**Cada tentativa tem teto de dez minutos**, incluindo inicialização, ajuste,
-diagnósticos e bootstrap. Ao excedê-lo, o trabalhador é encerrado e a fila
-continua. Para reduzir esse prazo, informe `--tempo-limite 30`, por exemplo.
-Valores maiores que 600 segundos ficam limitados ao teto.
-
-O CLI cria um log JSONL em `logs/<execução>.jsonl` e anuncia o caminho no console.
-Use `--log caminho/execucao.jsonl` para escolher outro arquivo. Os registros são
-acrescentados sem apagar execuções anteriores. O evento `timeout` contém IDs da
-execução e tentativa, família, método, feature, PID, etapa ativa, tempo, limite,
-semente, orçamento e confirmação do encerramento. O hash da amostra auxilia a
-rastreabilidade; os valores brutos não são gravados. Consulte a
-[especificação de timeout e auditoria](specs/013-timeout-e-auditoria/especificacao.md). O orçamento de avaliações do otimizador é
-independente do prazo e também é configurável por `--orcamento`.
-
-Uma tentativa pode convergir, falhar, ser incompatível, não ter método disponível
-ou exceder o tempo. Tudo é contabilizado; ausência de ajuste não é escondida.
-Avisos de fronteira preservam os valores e as restrições e pedem investigação;
-não excluem automaticamente uma estimativa apenas por proximidade. Evidências
-de falha ou de pico singular podem impedir a recomendação, com justificativa.
-O sucesso segue o indicador real do otimizador: objetivo finito não significa
-convergência. Não há garantia de encontrar
-o ótimo global ou ajustar qualquer distribuição a qualquer conjunto de dados.
-
-Paralelismo e GPU são capacidades distintas. Processos trabalhadores executam
-famílias independentes; threads BLAS/LAPACK precisam de controle para evitar
-concorrência excessiva. O modo automático de trabalhadores é limitado
-inicialmente a oito e deve registrar o valor efetivo. Os ajustes `stats.fit`
-do SciPy 1.17.0 usam NumPy; instalar CuPy não transfere todo o catálogo para GPU.
-Operações adaptadas, como diagnósticos compatíveis, devem declarar backend,
-dispositivo e fallback CPU, sem retirar famílias da análise.
-
-A placa pode ser reconhecida pelo driver e ainda falhar ao inicializar CUDA.
-Nessa situação o processamento continua em CPU com motivo explícito. Ganho
-de desempenho exige medição incluindo transferência e sincronização. Reutilizar
-CDF em valores repetidos, reconstruindo a amostra completa, pode evitar trabalho
-redundante sem subamostrar os dados. O
-[contrato de desempenho e acompanhamento](specs/012-paralelismo-aceleracao-e-acompanhamento/especificacao.md)
-separa requisitos de alegações que dependem de benchmark real.
-
-## Exportar e automatizar
-
-Toda execução do comando `analisar` salva automaticamente o arquivo tabular `resultados.csv`
-no diretório de cada feature, ao lado de `relatorio.md`, `resultado.json` e dos gráficos.
-O CSV utiliza delimitador **ponto e vírgula (`;`)**, trazendo o identificador da família na
-primeira coluna (`familia`), o **nome legível da distribuição na segunda coluna (`nome`)**,
-e todas as métricas estatísticas ($k$, $\ln L$, AIC, AICc, BIC, $\Delta$, $w_i$, $D_{KS}$, $x^*$,
-$F_n(x^*)$, $F(x^*)$, CvM, AD, $\chi^2$, tempo, avaliações, parâmetros) nas demais colunas.
-
-Também é possível exportar diretamente pelo terminal com `--formato csv`:
-
-```sh
-# Exportar CSV delimitado por ponto e vírgula (;)
-.venv/bin/fitcdf comparar examples/observations.csv --coluna value --formato csv --saida resultados.csv
-
-# Exportar JSON estruturado
-.venv/bin/fitcdf comparar examples/observations.csv --coluna value --formato json --saida resultado.json
-```
-
-JSON usa esquema `2.0` e inclui catálogo, configuração, parâmetros, limites,
-rankings e tentativas. Progresso usa stderr. Para substituir arquivo existente,
-é necessário `--substituir`. Use `--sem-progresso` em automações silenciosas.
-A apresentação mantém a hierarquia sem cores; `--sem-cor` e `NO_COLOR` desativam cores opcionais em TTY. Terminais estreitos
-recebem cartões em vez de tabela. Saída ASCII é usada quando a codificação não
-suporta acentos. Ctrl+C encerra trabalhadores e preserva relatório parcial.
-
-Códigos de saída: 0 quando há ranking elegível; 2 para entrada/configuração
-inválida; 3 quando não há ajuste elegível; 130 para interrupção. Falhas parciais
-são destacadas mesmo quando o código é zero.
-
-## Desenvolvimento e execução computacional
-
-Para editar o pacote e executar a suíte de testes e o gate de qualidade no
-repositório fonte, instale as dependências de qualidade (e, se for executar os
-scripts de preparo das bases locais de validação, o grupo de desenvolvimento
-`dev-datasets`):
-
-```sh
-.venv/bin/python -m pip install -e ".[qualidade]" --group dev-datasets
-.venv/bin/python -m pytest -q
-```
-
-O grupo `dev-datasets`, a pasta `dataset/` e os scripts em `scripts/` são
-exclusivos da etapa de desenvolvimento e validação e **não** integram o pacote
-distribuído.
-
-### Engenharia e empacotamento da biblioteca (pronta para PyPI)
-
-O empacotamento segue as recomendações atuais do PyPA para bibliotecas Python,
-com nome oficial **`fitcdf`** no PyPI (mantendo `distribution_lab` /
-`distribution-lab` como aliases de compatibilidade):
-
-- **Layout `src/`** (`src/fitcdf/` e `src/distribution_lab/`): isola o código distribuído de testes, scripts e amostras locais.
-- **Metadados padronizados (PEP 517 / PEP 518 / PEP 621)**: `pyproject.toml` declara `name = "fitcdf"`, `setuptools.build_meta`, `requires-python = ">=3.11"`, `readme` em Markdown, `authors`, `keywords`, `classifiers` e entry points `fitcdf` e `distribution-lab`.
-- **Tipagem distribuída (PEP 561)**: marcadores `py.typed` acompanham o wheel (`[tool.setuptools.package-data]`) e o sdist (`MANIFEST.in`), com classificador `Typing :: Typed`.
-- **Dependências de desenvolvimento isoladas (PEP 735)**: `[dependency-groups] dev-datasets` mantém ferramentas de preparo local fora dos extras instalados por usuários finais.
-- **Artefatos limpos**: `MANIFEST.in` e `include-package-data = false` impedem o empacotamento de `dataset/`, `scripts/`, `tests/`, `examples/`, `docs/` e `specs/` tanto no wheel quanto no sdist.
-- **Pronta para publicação futura (ainda não publicada)**: antes de publicar, defina licença (arquivo `LICENSE` + campos PEP 639) e `[project.urls]`, gere/valide os artefatos e teste primeiro no **TestPyPI**.
-
-Para construir, validar e publicar no PyPI com segurança usando **API Token**
-via variáveis de ambiente (nunca salve nem versione tokens em arquivos do repositório):
-
-```sh
-# 1. Construir sdist e wheel limpos e validar metadados
-rm -rf dist/
-.venv/bin/python -m build
-.venv/bin/python -m twine check dist/*
-
-# 2. (Recomendado) Validar primeiro no TestPyPI
-export TWINE_USERNAME=__token__
-export TWINE_PASSWORD="<SEU_TOKEN_TESTPYPI>"
-.venv/bin/python -m twine upload --repository testpypi dist/*
-
-# 3. Publicar no PyPI oficial (substitua pelo seu API token do PyPI)
-export TWINE_USERNAME=__token__
-export TWINE_PASSWORD="<SEU_TOKEN_PYPI>"
-.venv/bin/python -m twine upload dist/*
-```
-
-Em pipelines de CI/CD (como GitHub Actions), prefira **Trusted Publishers (OIDC)**
-do PyPI para evitar tokens persistentes.
-
-O adaptador de GPU é opcional: `.venv/bin/python -m pip install -e ".[gpu]"`.
-Ele usa CuPy 13.6/CUDA 12 para preservar a compatibilidade do ambiente científico.
-Uma instalação bem-sucedida não garante acesso ao dispositivo pelo sistema operacional.
-
-Use `--acelerador cpu` para CPU, `--acelerador gpu` para tentar explicitamente
-as reduções GPU compatíveis, ou mantenha `auto`. O modo automático conserva CPU
-abaixo de um milhão de observações por política operacional; acima disso exige
-runtime válido, concordância numérica e benchmark local favorável. Isso não é
-um limiar estatístico nem uma otimização por identidade do dataset.
-
-`--trabalhadores` continua configurável. O automático usa até oito processos,
-com uma thread numérica por processo. O contexto seguro é `forkserver`, com
-fallback `spawn` quando o ambiente restringe sockets locais. O relógio usa uma
-thread de apresentação; ela não executa os ajustes. Tempos por etapa e a última
-etapa ativa são registrados nas tentativas. O cache de fontes dos gráficos é
-reutilizado em pasta temporária gravável quando `MPLCONFIGDIR` não foi informado.
-
-Para contagens Poisson-binomiais, informe `--ensaios-poisson-binomial N` ou
-`--probabilidades-poisson-binomial probabilidades.json` (vetor JSON conhecido).
-A dimensão não é inferida do maior valor da coluna. Estimação vetorial aceita
-até 64 ensaios; vetores conhecidos podem ter até 10.000. Esses são limites
-computacionais declarados do adaptador, não limites matemáticos da distribuição.
-
-Os comandos `estimate`, `describe` e `bootstrap` mantêm seus esquemas JSON de
-compatibilidade. Use `analisar` e `comparar` para os rankings do catálogo atual.
-
-## Especificação e limites das comparações de distribuições
-
-As bases públicas mantidas no repositório fonte em `dataset/` (sorteios da
-CAIXA, Vigitel, controles e ensaios do NIST e dados de supercondutividade) e os
-scripts em `scripts/` (`preparar_datasets.py`, `preparar_saude.py`,
-`avaliar_datasets.py`, `analisar_datasets.py`) existem **exclusivamente para a
-etapa de desenvolvimento e validação** e não acompanham a biblioteca instalada.
-As fichas registram origem, hashes e hipóteses de referência quando disponíveis.
-[Catálogo de datasets](dataset/README.md). `scripts/avaliar_datasets.py` compara
-modelos de referência em modos livre e parametrizado. A posição observada de uma
-família conhecida é um dos resultados da avaliação.
-
-- [Constituição](.specify/memory/constitution.md).
-- [Especificação funcional](specs/001-ranking-distribuicoes/especificacao.md).
-- [Interface do terminal](specs/001-ranking-distribuicoes/interface-terminal.md).
-- [Plano e arquitetura](specs/001-ranking-distribuicoes/plano.md).
-- [Tarefas e pendências](specs/001-ranking-distribuicoes/tarefas.md).
-- [Validação executada](docs/validacao-ranking.md).
-- [Referências científicas](docs/references.md).
-- [Suporte, regularidade e parâmetros por família](specs/011-regularidade-suporte-e-parametros/especificacao.md).
-
-Censura, pesos e registro público de famílias customizadas ainda não estão
-implementados. Os gráficos e o bootstrap paramétrico estão disponíveis, com
-limitações de aplicabilidade explicitadas nas saídas; isso não equivale à
-validação especializada de todos os métodos por família. O catálogo completo
-está inventariado e suas tentativas são contabilizadas.
-[Validação integrada, limitações de GPU e gate de qualidade](docs/validacao-execucao-013.md).
-
-A migração integral para um núcleo estatístico próprio permanece pendente. O
-núcleo previsto abrange o catálogo, as distribuições, todos os métodos de
-estimação, os diagnósticos, a calibração e o ranking. A versão 0.4.0 ainda usa
-`scipy.stats` para famílias e parte dos ajustes. As fórmulas e as escolhas de
-parametrização têm fundamentação nos livros de Balakrishnan e Nevzorov e de
-Thomopoulos e em artigos específicos por método. [Constituição](.specify/memory/constitution.md) ·
-[Livros e referências científicas](docs/references.md#livros-em-pdf).
-
-Cada feature analisada também recebe `pdf.png` e `cdf.png`: o primeiro mostra
-o histograma normalizado, a densidade empírica em degraus e os modelos contínuos
-ajustados; dados discretos usam massa empírica e PMF. O segundo apresenta a ECDF
-e as CDFs ajustadas com o diagnóstico KS. São cópias dos painéis de densidade e
-acumulada, disponibilizadas com nomes explícitos. A linha empírica depende das
-classes do histograma; não é uma densidade verdadeira conhecida dos dados.
-
-
-## Gráficos individuais da primeira colocada e das alternativas
-
-Cada feature mantém seus gráficos comparativos e recebe também uma pasta por
-modelo selecionado: `modelos/<metodo>/<natureza>/<posição>_<familia>/`.
-Cada pasta contém `pdf.png` (PDF ou PMF com dados originais), `cdf.png` (ECDF e
-CDF de um único modelo) e `relatorio.md` com parâmetros e justificativa. A
-primeira colocada pelo critério em cada grupo sempre recebe esses arquivos.
-O ranking serve à comparação exploratória entre candidatas elegíveis.
-
-As posições 2 a 4 só recebem gráficos próprios quando **todas** estas condições
-forem satisfeitas em relação a **cada** posição superior:
-
-- Diferença absoluta no critério dentro da tolerância: padrão 2 unidades para AIC/AICc.
-- Diferença absoluta entre estatísticas KS de até 0,01 por padrão.
-- Menor duração total da tentativa nesta execução.
-- Menos avaliações do objetivo e número de parâmetros livres não maior.
-
-O relatório mostra valores, limites e verificações por par, inclusive por que
-uma candidata não foi selecionada. Dados de custo ausentes impedem comprovar a
-vantagem; não são tratados como zero. As comparações são de **menor esforço de
-estimação observado**, não de dificuldade matemática. Proximidade entre KS não
-significa equivalência das distribuições e dois ajustes próximos podem ser ruins.
-Tempos sofrem influência do hardware e concorrência. Fontes SciSpace e DOI constam
-na [fundamentação](docs/referencias-alternativas-017.md) e nos relatórios gerados.
-
-Limiares podem ser informados por critério, sem mudar a ordenação:
-
-```sh
-.venv/bin/fitcdf analisar dataset/nist_lognormal/dados.csv \
-  --colunas valor --tolerancia-criterio-alternativas aic=2 \
-  --tolerancia-ks-alternativas 0.01
-```
-
-BIC, objetivo de espaçamentos e distâncias exigem tolerância explicitamente
-configurada (`bic=2`, `objetivo=0.01`, `distancia=0.01`, por exemplo); esses valores
-são escolhas operacionais do usuário nas unidades de cada critério. O padrão não
-transfere a convenção AIC para esses critérios. A opção é repetível. As escolhas
-efetivas e cada decisão ficam no JSON e no log; o manifesto localiza os artefatos.
-
-As avaliações contadas são do ajuste principal; não somam bootstrap ou gráficos.
-Veja a [validação com exemplos reais de inclusão e exclusão](docs/validacao-modelos-individuais-017.md).
-
-
-## Executar todas as bases de validação em lote (somente desenvolvimento)
-
-> **Uso interno de desenvolvimento e validação:** este script e o manifesto
-> `dataset/lote.json` existem apenas no repositório fonte para validar a
-> biblioteca nas bases locais de desenvolvimento e **não fazem parte da
-> biblioteca distribuída**.
-
-```sh
-.venv/bin/python scripts/analisar_datasets.py
-```
-
-O manifesto [dataset/lote.json](dataset/lote.json) declara os onze arquivos e
-as features selecionadas: `quantidade_pares` nas duas loterias, `valor` nas sete
-bases NIST, `fumante` no Vigitel e `critical_temp` na supercondutividade. Edite
-as listas `colunas` para escolher outras features. São configurações de exemplos;
-o motor não escolhe famílias ou parâmetros pela identidade de cada dataset.
-
-O lote usa todas as famílias, AIC e verossimilhança por padrão; executa uma base
-por vez, mantendo o paralelismo interno e teto de 600 segundos por tentativa.
-Uma base com erro não impede a seguinte. Ctrl+C interrompe e preserva o índice
-parcial. O script não exclui resultados anteriores.
-
-Saídas em `resultados/lote-<UTC>-<id>/<dataset>/`: `resultados/` com relatórios e
-gráficos por feature, `console.txt` com a conclusão textual também exibida na tela,
-e `auditoria.jsonl`. O progresso permanece em tela e seus eventos no log. O índice
-do lote contém `resumo_lote.md` e `resumo_lote.json` com códigos, tempos e caminhos.
-
-Para conferir o plano sem executar ou criar arquivos:
-
-```sh
-.venv/bin/python scripts/analisar_datasets.py --listar
-```
-
-Opções: `--datasets nist_lognormal nist_normal`, `--familias norm lognorm`,
-`--trabalhadores 4`, `--tempo-limite 120`, `--acelerador cpu`, `--orcamento 6000`,
-`--manifesto outro_lote.json` e `--resultados outra_pasta`. Um manifesto externo
-usa arquivos relativos à própria pasta do manifesto ou caminhos absolutos.
+1. **Build & Metadata Verification:** builds wheel and sdist with pinned `build==1.6.1` and validates metadata with `twine==7.0.0`.
+2. **Clean Packaging & GQ13 Audit:** asserts `fitcdf/py.typed` is present, confirms zero leakage of `dataset/`, `scripts/`, `tests/`, `tests_fitcdf/`, `docs/`, `distribution_lab/`, CLI entry points, or non-runtime dependencies, installs the built wheel, blocks `scipy.stats` and `sklearn` via `sys.meta_path`, and verifies `fitcdf.__version__` matches `pyproject.toml` (and the GitHub release tag on `release` events).
+3. **OIDC Publish Job:** runs in GitHub environment `pypi` with `permissions: id-token: write` via `pypa/gh-action-pypi-publish@release/v1`.

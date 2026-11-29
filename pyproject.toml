@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fitcdf"
-version = "0.4.0"
-description = "Análise agnóstica de datasets e comparação de distribuições"
+version = "0.5.0"
+description = "Standalone Python library for domain-agnostic tabular analysis and probability distribution fitting"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.11"
 authors = [
-    { name = "Distribution Lab Contributors" },
+    { name = "fitcdf Contributors" },
 ]
 keywords = [
     "statistics",
@@ -34,7 +34,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Mathematics",
     "Typing :: Typed",
 ]
-dependencies = ["numpy>=1.26.4,<3", "scipy==1.17.0", "matplotlib>=3.9,<4", "rich>=14,<16", "threadpoolctl>=3.5,<4"]
+dependencies = ["numpy>=1.26.4,<3", "scipy==1.17.0", "matplotlib>=3.9,<4", "threadpoolctl>=3.5,<4"]
 
 [project.optional-dependencies]
 qualidade = [
@@ -46,20 +46,15 @@ gpu = ["cupy-cuda12x>=13.6,<14", "nvidia-cuda-runtime-cu12>=12.9,<13", "nvidia-c
 [dependency-groups]
 dev-datasets = ["xlrd==2.0.2"]
 
-[project.scripts]
-fitcdf = "distribution_lab.cli:main"
-distribution-lab = "distribution_lab.cli:main"
-
 [tool.setuptools]
 include-package-data = false
 
 [tool.setuptools.package-data]
-distribution_lab = ["py.typed"]
 fitcdf = ["py.typed"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["distribution_lab*", "fitcdf*"]
+include = ["fitcdf*"]
 
 [tool.ruff]
 line-length = 100
@@ -69,7 +64,7 @@ target-version = "py311"
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.mypy]
-files = ["src/distribution_lab", "src/fitcdf"]
+files = ["src/fitcdf"]
 python_version = "3.11"
 check_untyped_defs = true
 warn_unused_ignores = true
@@ -81,12 +76,12 @@ module = ["scipy.*", "matplotlib.*", "threadpoolctl"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests_fitcdf"]
 addopts = "-ra"
 
 [tool.coverage.run]
 branch = true
-source = ["distribution_lab"]
+source = ["fitcdf"]
 concurrency = ["multiprocessing", "thread"]
 parallel = true
 patch = ["subprocess"]
