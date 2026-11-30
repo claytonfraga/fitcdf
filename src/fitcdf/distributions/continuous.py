@@ -26,6 +26,7 @@ _HALF_LOG_TWO_PI = 0.5 * _LOG_TWO_PI
 _SQRT_TWO = math.sqrt(2.0)
 _LOC_SPEC = ParameterSpec("loc", (-math.inf, math.inf))
 _SCALE_SPEC = ParameterSpec("scale", (0.0, math.inf))
+_NO_MOMENTS_CONTINUOUS_METHODS: tuple[str, ...] = ("mle", "quantiles", "distance", "spacings")
 
 
 def _sample_stats(sample: np.ndarray) -> tuple[float, float, float, float]:
@@ -36,9 +37,9 @@ def _sample_stats(sample: np.ndarray) -> tuple[float, float, float, float]:
     std_val = float(np.std(sample))
     min_val = float(np.min(sample))
     max_val = float(np.max(sample))
-    if not math.isfinite(std_val) or std_val <= 1e-9:
-        span = max(max_val - min_val, 1.0)
-        std_val = max(span / 4.0, 1e-3)
+    if not math.isfinite(std_val) or std_val <= 0.0:
+        span = max_val - min_val
+        std_val = span / 4.0 if span > 0.0 else max(abs(mean_val), 1.0) * 1e-3
     return (mean_val, std_val, min_val, max_val)
 
 
@@ -51,9 +52,10 @@ def _positive_loc_guess(
     if loc_bounds[0] == loc_bounds[1]:
         loc_guess = float(loc_bounds[0])
     else:
+        eps_gap = max(std_val * 1e-6, 1e-300)
         proposed = min_val - 0.05 * std_val
-        loc_guess = min(max(proposed, loc_bounds[0]), min(loc_bounds[1], min_val - 1e-6))
-    shifted = np.maximum(sample - loc_guess, 1e-9)
+        loc_guess = min(max(proposed, loc_bounds[0]), min(loc_bounds[1], min_val - eps_gap))
+    shifted = np.maximum(sample - loc_guess, max(std_val * 1e-9, 1e-300))
     return loc_guess, shifted
 
 
@@ -1879,7 +1881,7 @@ CONTINUOUS_DISTRIBUTIONS: dict[str, DistributionModel] = {
         display_name="Cauchy",
         data_type="continuous",
         parameter_specs=(_LOC_SPEC, _SCALE_SPEC),
-        available_methods=CONTINUOUS_METHODS,
+        available_methods=_NO_MOMENTS_CONTINUOUS_METHODS,
         has_constant_standard_support=True,
         citation="Balakrishnan & Nevzorov (2003), Ch. 15; Thomopoulos (2017), Ch. 8",
         standard_support_fn=_real_line_support,
@@ -2169,7 +2171,7 @@ CONTINUOUS_DISTRIBUTIONS: dict[str, DistributionModel] = {
         display_name="Half-Cauchy",
         data_type="continuous",
         parameter_specs=(_LOC_SPEC, _SCALE_SPEC),
-        available_methods=CONTINUOUS_METHODS,
+        available_methods=_NO_MOMENTS_CONTINUOUS_METHODS,
         has_constant_standard_support=True,
         citation="Balakrishnan & Nevzorov (2003), Ch. 15; Thomopoulos (2017), Ch. 8",
         standard_support_fn=_nonnegative_support,

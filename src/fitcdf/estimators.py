@@ -103,8 +103,11 @@ def prepare_bounds(
 
     sample_min = float(np.min(sample))
     sample_max = float(np.max(sample))
-    sample_span = max(float(np.ptp(sample)), float(np.std(sample)), 1.0)
-    max_abs = max(abs(sample_min), abs(sample_max), 1.0)
+    raw_span = max(float(np.ptp(sample)), float(np.std(sample)))
+    magnitude = max(abs(sample_min), abs(sample_max))
+    sample_span = raw_span if raw_span > 0.0 else (magnitude * 1e-6 if magnitude > 0.0 else 1.0)
+    sample_span = max(sample_span, 1e-300)
+    max_abs = max(magnitude, 1.0)
 
     supplied = dict(supplied_bounds or {})
     param_specs = distribution.param_info()
@@ -141,13 +144,16 @@ def prepare_bounds(
                 interval = (0.0, 0.0)
             elif is_discrete or getattr(spec, "default_fixed", False):
                 interval = (0.0, 0.0)
+            elif family_id == "uniform":
+                interval = (sample_min - 2.0 * sample_span, sample_max + 2.0 * sample_span)
             elif math.isfinite(std_lower) and std_lower >= 0.0:
                 interval = (0.0, 0.0)
             else:
                 interval = (sample_min - 2.0 * sample_span, sample_max + 2.0 * sample_span)
         elif spec.name == "scale":
-            upper_scale = max(sample_span, max_abs) * 100.0
-            interval = (sample_span * 1e-6, upper_scale)
+            scale_low = max(sample_span * 1e-6, 1e-300)
+            upper_scale = max(sample_span * 100.0, magnitude * 100.0, scale_low * 1e6)
+            interval = (scale_low, upper_scale)
         elif spec.name == "trunc_left":
             if three_parameters:
                 interval = (sample_min - 2.0 * sample_span, sample_min)
@@ -308,6 +314,71 @@ def _support_contains_sample(
     return bool(sample_min >= low and sample_max <= high)
 
 
+def _has_finite_moments(family_id: str, params: dict[str, float], order: int) -> bool:
+    """Verify analytical existence of moments up to `order` for heavy-tailed families."""
+    threshold = float(order)
+    if family_id == "t":
+        return params["df"] > threshold
+    if family_id == "pareto":
+        return params["b"] > threshold
+    if family_id in {"lomax", "fisk"}:
+        return params["c"] > threshold
+    if family_id == "burr12":
+        return params["c"] * params["d"] > threshold
+    if family_id == "invgamma":
+        return params["a"] > threshold
+    if family_id == "f":
+        return params["dfd"] > 2.0 * threshold
+    if family_id == "genpareto":
+        return params["c"] < 1.0 / threshold
+    if family_id == "genextreme":
+        return params["c"] > -1.0 / threshold
+    if family_id == "tukeylambda":
+        return params["lam"] > -1.0 / threshold
+    if family_id == "crystalball":
+        return params["m"] > threshold + 1.0
+    return True
+
+
+def _validate_discrete_support(
+    family_id: str,
+    sample_min: float,
+    sample_max: float,
+    bounds: dict[str, tuple[float, float]],
+) -> str | None:
+    """Reject out-of-support discrete samples before invoking numerical optimizers."""
+    loc_low, loc_high = bounds.get("loc", (0.0, 0.0))
+    if family_id == "bernoulli":
+        if sample_min < loc_low or sample_max > loc_high + 1.0:
+            return (
+                "Bernoulli requires binary observations in {loc, loc + 1}; "
+                "sample contains out-of-support values."
+            )
+        return None
+    if family_id in {"geom", "logser", "zipf"}:
+        if sample_min < loc_low + 1.0:
+            return (
+                f"Family '{family_id}' requires integer observations >= loc + 1; "
+                "sample contains values below its support."
+            )
+        return None
+    if family_id in {
+        "poisson",
+        "binom",
+        "nbinom",
+        "betabinom",
+        "hypergeom",
+        "planck",
+        "poisson_binomial",
+    }:
+        if sample_min < loc_low:
+            return (
+                f"Family '{family_id}' requires integer observations >= loc; "
+                "sample contains values below its support."
+            )
+    return None
+
+
 def _within_bounds_and_domain(
     distribution: Any,
     candidate: dict[str, float],
@@ -321,7 +392,8 @@ def _within_bounds_and_domain(
         if not math.isfinite(value):
             return False
         bound_low, bound_high = bounds[spec.name]
-        if value < bound_low - 1e-12 or value > bound_high + 1e-12:
+        bound_tol = max(1e-12 * max(abs(bound_low), abs(bound_high)), 1e-300)
+        if value < bound_low - bound_tol or value > bound_high + bound_tol:
             return False
         domain_low, domain_high = spec.domain
         if spec.integrality:
@@ -462,14 +534,15 @@ def _initial_guess_for_distribution(
     # Tailored starting values for TruncatedWeibullDistribution
     sample_min = float(np.min(sample))
     sample_max = float(np.max(sample))
-    sample_span = max(float(np.ptp(sample)), float(np.std(sample)), 1.0)
+    raw_span = max(float(np.ptp(sample)), float(np.std(sample)))
+    sample_span = max(raw_span if raw_span > 0.0 else 1.0, 1e-300)
     loc_low, loc_high = bounds["loc"]
     if loc_low == loc_high:
         loc_guess = loc_low
     else:
         loc_guess = min(max(sample_min - 0.1 * sample_span, loc_low), loc_high)
 
-    shifted = np.maximum(sample - loc_guess, 1e-6)
+    shifted = np.maximum(sample - loc_guess, max(sample_span * 1e-9, 1e-300))
     sorted_shifted = np.sort(shifted)
     ranks = (np.arange(1, sorted_shifted.size + 1, dtype=float) - 0.5) / float(sorted_shifted.size)
     log_vals = np.log(sorted_shifted)
@@ -511,7 +584,7 @@ def _interior_optimizer_bounds(
         spec = spec_map[name]
         domain_low, domain_high = spec.domain
         span = high - low
-        margin = min(1e-9 * max(span, 1.0), 1e-9)
+        margin = min(1e-6 * span, 1e-9) if span > 0.0 else 0.0
         adj_low = low + margin if (math.isfinite(domain_low) and low <= domain_low) else low
         adj_high = high - margin if (math.isfinite(domain_high) and high >= domain_high) else high
         if adj_low >= adj_high:
@@ -536,7 +609,7 @@ def _build_start_vectors(
     clipped_base = np.clip(base_vector, lows, highs)
     starts: list[np.ndarray] = [clipped_base]
 
-    spans = np.maximum(highs - lows, 1e-12)
+    spans = np.maximum(highs - lows, 1e-300)
     for start_index in range(extra_starts):
         candidate = clipped_base.copy()
         for dim_index in range(len(free_names)):
@@ -544,7 +617,7 @@ def _build_start_vectors(
             dim_high = highs[dim_index]
             if start_index == extra_starts - 1:
                 # Include one broader quasi-uniform exploration point inside the box.
-                if dim_low > 0.0 and dim_high / max(dim_low, 1e-12) > 50.0:
+                if dim_low > 0.0 and dim_high / max(dim_low, 1e-300) > 50.0:
                     log_draw = rng.uniform(math.log(dim_low), math.log(dim_high))
                     candidate[dim_index] = math.exp(log_draw)
                 else:
@@ -1340,6 +1413,33 @@ def fit_family(
 
     sample_min = float(sorted_sample[0])
     sample_max = float(sorted_sample[-1])
+    if data_type == "discrete":
+        discrete_support_reason = _validate_discrete_support(
+            family_id, sample_min, sample_max, effective_bounds
+        )
+        if discrete_support_reason is not None:
+            return _build_non_fitted_attempt(
+                family_id,
+                display_name,
+                data_type,
+                method,
+                "incompatible",
+                discrete_support_reason,
+                param_count,
+                started,
+                [
+                    {
+                        "code": "discrete_support_incompatible",
+                        "blocking": True,
+                        "severity": "error",
+                        "passed": False,
+                        "rule": "Discrete observations must lie inside the family support.",
+                        "evidence": discrete_support_reason,
+                        "sample_min": sample_min,
+                        "sample_max": sample_max,
+                    }
+                ],
+            )
     sample_mean = float(np.mean(sample))
     rng = np.random.default_rng(seed)
 
@@ -1567,6 +1667,8 @@ def fit_family(
                 ):
                     return math.inf
                 if method == "moments":
+                    if not _has_finite_moments(family_id, cand_params, moment_order_count):
+                        return math.inf
                     quantiles = _eval_ppf(
                         distribution, _GL_PROBS_64, param_names, cand_params, data_type
                     )
