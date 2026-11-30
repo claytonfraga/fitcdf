@@ -502,7 +502,7 @@ def generate_exclusive_plots(
         )
 
         for modality in ("pdf", "cdf"):
-            figure = configure_figure(11.0, 7.5, textwrap.fill(title, 115), subtitle)
+            figure = configure_figure(13.0, 8.2, textwrap.fill(title, 115), subtitle)
             axis = figure.subplots()
             if modality == "pdf":
                 draw_sample(axis, sample, data_type)

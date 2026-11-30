@@ -332,14 +332,14 @@ def style_axis(
     axis.spines["bottom"].set_color("#3F3F46")
     axis.spines["left"].set_linewidth(0.8)
     axis.spines["bottom"].set_linewidth(0.8)
-    axis.tick_params(colors="#27272A", labelsize=8.5)
+    axis.tick_params(colors="#27272A", labelsize=10.5)
     axis.grid(True, linestyle="--", linewidth=0.5, color=GRID_COLOR, alpha=0.85, zorder=0)
     if title:
-        axis.set_title(title, fontsize=10, fontweight="bold", color=INK_COLOR, loc="left", pad=8)
+        axis.set_title(title, fontsize=12, fontweight="bold", color=INK_COLOR, loc="left", pad=10)
     if xlabel:
-        axis.set_xlabel(xlabel, fontsize=9, color="#27272A")
+        axis.set_xlabel(xlabel, fontsize=11, color="#27272A")
     if ylabel:
-        axis.set_ylabel(ylabel, fontsize=9, color="#27272A")
+        axis.set_ylabel(ylabel, fontsize=11, color="#27272A")
 
 
 def summarize_header(sample: np.ndarray) -> str:
@@ -375,7 +375,7 @@ def configure_figure(width: float, height: float, suptitle: str, subtitle: str) 
     FigureCanvasAgg(figure)
     figure.suptitle(
         f"{suptitle}\n{subtitle}",
-        fontsize=10.5,
+        fontsize=12.5,
         fontweight="bold",
         color=INK_COLOR,
         x=0.01,
@@ -558,8 +558,8 @@ def generate_plots(
 
     # 1. Density / Probability Mass Function with marginal rug plot and mean/median references
     density_figure = configure_figure(
-        10.5,
-        5.6,
+        13.0,
+        7.0,
         "Parametric Density / Probability Mass Fit",
         subtitle,
     )
@@ -608,8 +608,8 @@ def generate_plots(
 
     # 2. Cumulative Distribution Function (ECDF + 95% DKW band) and residual panel F_n(x) - F(x)
     cumulative_figure = configure_figure(
-        10.5,
-        6.4,
+        13.0,
+        8.0,
         "Empirical Cumulative Distribution (ECDF) and Residual Deviation",
         subtitle,
     )
@@ -650,8 +650,8 @@ def generate_plots(
 
     # 3. Classic Q-Q + Detrended Worm Plot
     quantiles_figure = configure_figure(
-        11.0,
-        5.6,
+        13.5,
+        7.0,
         "Quantile-Quantile (Q-Q) Diagnostic and Detrended Worm Plot",
         subtitle,
     )
@@ -680,8 +680,8 @@ def generate_plots(
 
     # 4. Classic P-P + Detrended P-P
     probabilities_figure = configure_figure(
-        11.0,
-        5.6,
+        13.5,
+        7.0,
         "Probability-Probability (P-P) Diagnostic and Deviation Profile",
         subtitle,
     )
@@ -713,8 +713,8 @@ def generate_plots(
 
     # 5. Log-Scale Survival Function S(x) = P(X > x)
     survival_figure = configure_figure(
-        10.5,
-        5.6,
+        13.0,
+        7.0,
         "Log-Scale Survival Function S(x) — Right-Tail Behavior",
         subtitle,
     )
@@ -902,9 +902,9 @@ def generate_plots(
 
     # 6. Model Selection Criteria and Empirical Goodness-of-Fit Comparison
     non_empty_groups = [group for group in rankings if group.get("fits")]
-    criteria_height = max(5.6, len(non_empty_groups) * 3.4)
+    criteria_height = max(7.0, len(non_empty_groups) * 4.2)
     criteria_figure = configure_figure(
-        11.2,
+        13.5,
         criteria_height,
         "Model Ranking by Criterion and Empirical Goodness-of-Fit Discrepancies",
         subtitle,
@@ -1000,8 +1000,8 @@ def generate_plots(
 
     # 7. Observation Order Series + Moving Average + Marginal Boxplot
     series_figure = configure_figure(
-        11.0,
-        5.4,
+        13.5,
+        6.8,
         "Observation Order Trajectory and Marginal Dispersion",
         subtitle,
     )

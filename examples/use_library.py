@@ -1,11 +1,15 @@
 """Practical Python usage examples for the standalone ``fitcdf`` library.
 
-Demonstrates four core workflows ready to adapt to any tabular dataset:
+Demonstrates four workflows ready to adapt to any tabular dataset:
 1. Inspecting the native distribution catalog via ``catalog_snapshot``.
 2. Running ``analyze_dataset`` on a CSV file or dataset directory without ``results_dir``
    (automatically persists outputs under ``./fit_results_<dataset_name>/``).
 3. Running ``analyze_dataset`` with an explicit ``results_dir``.
 4. Running in-memory ``compare_distributions`` followed by selective ``plot_distributions``.
+
+When ``--input`` is omitted, the script generates a reproducible temporary CSV from
+``Normal(loc=10.0, scale=2.5)`` (``sample_size=300``, ``seed=20261028``), writes default
+artifacts to ``./fit_results_normal_demo/``, and removes the temporary CSV on exit.
 
 Examples:
     python examples/use_library.py
@@ -17,9 +21,13 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import csv
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 from fitcdf import (
     analyze_dataset,
@@ -28,10 +36,39 @@ from fitcdf import (
     plot_distributions,
 )
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_DATASET_PATH = REPO_ROOT / "examples" / "observations.csv"
+DEMO_DATASET_FILENAME = "normal_demo.csv"
 DEFAULT_COLUMN_NAME = "value"
 DEFAULT_FAMILIES = ("lognorm", "gamma", "norm")
+DEMO_SAMPLE_SIZE = 300
+DEMO_NORMAL_LOC = 10.0
+DEMO_NORMAL_SCALE = 2.5
+DEMO_SEED = 20261028
+
+
+def generate_documented_normal_sample() -> list[float]:
+    """Generate a reproducible sample from Normal(loc=10.0, scale=2.5)."""
+    generator = np.random.default_rng(DEMO_SEED)
+    drawn_values = generator.normal(
+        DEMO_NORMAL_LOC,
+        DEMO_NORMAL_SCALE,
+        size=DEMO_SAMPLE_SIZE,
+    )
+    return [float(sample_value) for sample_value in drawn_values]
+
+
+def write_demo_csv(
+    target_directory: Path,
+    column_name: str,
+    observations: Sequence[float],
+) -> Path:
+    """Write observations to a temporary single-column CSV file."""
+    csv_path = target_directory / DEMO_DATASET_FILENAME
+    with csv_path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow([column_name])
+        for sample_value in observations:
+            writer.writerow([f"{sample_value:.10g}"])
+    return csv_path
 
 
 def format_metric(metric_value: float | None) -> str:
@@ -39,6 +76,16 @@ def format_metric(metric_value: float | None) -> str:
     if metric_value is None:
         return "not available"
     return f"{metric_value:.6g}"
+
+
+def format_parameters(parameters: dict[str, Any] | None) -> str:
+    """Format fitted distribution parameters as a compact key-value summary."""
+    if not parameters:
+        return "not available"
+    formatted_pairs = [
+        f"{param_name}={float(param_value):.6g}" for param_name, param_value in parameters.items()
+    ]
+    return ", ".join(formatted_pairs)
 
 
 def extract_ranking_winner(comparison: dict[str, Any]) -> dict[str, Any] | None:
@@ -65,7 +112,7 @@ def print_catalog_summary() -> dict[str, Any]:
 
 
 def print_comparison_summary(title: str, comparison: dict[str, Any]) -> None:
-    """Print the winning model, AIC, and descriptive Kolmogorov-Smirnov distance."""
+    """Print the winning model, AIC, Kolmogorov-Smirnov distance, and parameters."""
     print(f"\n=== {title} ===")
     winner = extract_ranking_winner(comparison)
     if winner is None:
@@ -75,8 +122,9 @@ def print_comparison_summary(title: str, comparison: dict[str, Any]) -> None:
     ks_statistic = winner.get("diagnostics", {}).get("ks", {}).get("statistic")
     display_name = winner.get("name", winner["family"])
     print(f"Rank-1 model: {winner['family']} ({display_name})")
-    print(f"  AIC: {format_metric(winner.get('aic'))}")
-    print(f"  KS : {format_metric(ks_statistic)}")
+    print(f"  AIC       : {format_metric(winner.get('aic'))}")
+    print(f"  KS        : {format_metric(ks_statistic)}")
+    print(f"  Parameters: {format_parameters(winner.get('parameters'))}")
 
 
 def print_analysis_artifacts(report: dict[str, Any], column_name: str) -> None:
@@ -114,7 +162,7 @@ def run_default_directory_usage(
         data_type="continuous",
         method="mle",
         criterion="aic",
-        seed=20261028,
+        seed=DEMO_SEED,
         timeout=30,
         workers=1,
     )
@@ -150,7 +198,7 @@ def run_explicit_directory_usage(
         data_type="continuous",
         method="mle",
         criterion="aic",
-        seed=20261028,
+        seed=DEMO_SEED,
         timeout=30,
         workers=1,
     )
@@ -170,23 +218,23 @@ def run_explicit_directory_usage(
 
 
 def run_in_memory_and_plotting_usage(
+    observations: Sequence[float],
     families: Sequence[str],
     plot_results_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Usage 3: compare in-memory observations and generate selective comparison plots."""
-    memory_sample = [0.4, 0.8, 1.1, 1.7, 2.1, 2.9, 3.8, 5.2, 6.4, 8.1]
     comparison = compare_distributions(
-        memory_sample,
+        observations,
         families=list(families),
         data_type="continuous",
         method="mle",
         criterion="aic",
-        seed=20261028,
+        seed=DEMO_SEED,
         timeout=30,
         workers=1,
     )
     print_comparison_summary(
-        "Usage 3 — In-memory comparison + selective plotting",
+        "Usage 3 — In-memory Normal(loc=10.0, scale=2.5) comparison + selective plotting",
         comparison,
     )
     winner = extract_ranking_winner(comparison)
@@ -201,8 +249,8 @@ def run_in_memory_and_plotting_usage(
         else comparison["attempts"]
     )
     plot_output = plot_distributions(
-        memory_sample,
-        "in_memory_sample",
+        observations,
+        "in_memory_normal_sample",
         comparison,
         selected_attempts,
         results_dir=plot_results_dir,
@@ -225,10 +273,10 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--input",
         type=Path,
-        default=DEFAULT_DATASET_PATH,
+        default=None,
         help=(
-            "Path to a CSV file or dataset directory "
-            f"(default: {DEFAULT_DATASET_PATH.relative_to(REPO_ROOT)})."
+            "Path to a CSV file or dataset directory. When omitted, generates a "
+            "reproducible temporary Normal(loc=10.0, scale=2.5) CSV (n=300, seed=20261028)."
         ),
     )
     parser.add_argument(
@@ -262,22 +310,51 @@ def build_argument_parser() -> argparse.ArgumentParser:
 def main(arguments: Sequence[str] | None = None) -> None:
     """Execute the catalog snapshot and the three library usage workflows."""
     options = build_argument_parser().parse_args(arguments)
+    demo_observations = generate_documented_normal_sample()
 
     print_catalog_summary()
-    run_default_directory_usage(
-        input_path=options.input,
-        column_name=options.column,
-        file_name=options.file,
-        families=options.families,
-    )
-    run_explicit_directory_usage(
-        input_path=options.input,
-        column_name=options.column,
-        file_name=options.file,
-        results_dir=options.results,
-        families=options.families,
-    )
+    if options.input is None:
+        print(
+            "\nNo --input provided; generating temporary documented Normal"
+            f"(loc={DEMO_NORMAL_LOC}, scale={DEMO_NORMAL_SCALE}) CSV "
+            f"(sample_size={DEMO_SAMPLE_SIZE}, seed={DEMO_SEED})."
+        )
+        with tempfile.TemporaryDirectory(prefix="fitcdf_normal_demo_") as temp_directory:
+            demo_csv_path = write_demo_csv(
+                Path(temp_directory),
+                options.column,
+                demo_observations,
+            )
+            run_default_directory_usage(
+                input_path=demo_csv_path,
+                column_name=options.column,
+                file_name=None,
+                families=options.families,
+            )
+            run_explicit_directory_usage(
+                input_path=demo_csv_path,
+                column_name=options.column,
+                file_name=None,
+                results_dir=options.results,
+                families=options.families,
+            )
+    else:
+        run_default_directory_usage(
+            input_path=options.input,
+            column_name=options.column,
+            file_name=options.file,
+            families=options.families,
+        )
+        run_explicit_directory_usage(
+            input_path=options.input,
+            column_name=options.column,
+            file_name=options.file,
+            results_dir=options.results,
+            families=options.families,
+        )
+
     run_in_memory_and_plotting_usage(
+        observations=demo_observations,
         families=options.families,
         plot_results_dir=options.results,
     )
