@@ -1,6 +1,6 @@
 # fitcdf
 
-[![Version](https://img.shields.io/badge/version-0.6.2-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.6.3-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Catalog](https://img.shields.io/badge/catalog-56%20distributions-009E73.svg)](#supported-families-56-distributions)
 [![Typing](https://img.shields.io/badge/typing-PEP%20561%20typed-56B4E9.svg)](https://github.com/claytonfraga/fitcdf/blob/main/src/fitcdf/py.typed)
@@ -224,7 +224,7 @@ fit_results_<dataset_name>/                     # Default <cwd> destination (or 
         ├── results.csv                         # Semicolon-delimited table across all fitted candidates
         ├── density.png                         # Histogram / empirical PMF vs. top fitted curves + rug
         ├── cumulative.png                      # Empirical CDF + 95% DKW band + KS marker + residual panel
-        ├── quantiles.png                       # Classical Q-Q plot and detrended Q-Q (worm) plot
+        ├── quantiles.png                       # Quantile-Quantile (Q-Q) diagnostic plot with 1:1 identity and quartiles
         ├── probabilities.png                   # Classical P-P plot (with DKW guide) and detrended P-P plot
         ├── survival.png                        # Log-scale empirical vs. theoretical survival curve S(x)
         ├── pdf.png                             # Standalone comparative PDF / PMF panel
@@ -332,11 +332,11 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 
 *Empirical step CDF with its 95% Dvoretzky–Kiefer–Wolfowitz (DKW) simultaneous band, maximum KS distance callout (`D_KS = 0.0234` for `weibull_min`), and bottom residual panel $F_n(x) - \hat{F}(x)$ staying well inside the confidence limits.*
 
-#### Quantile-Quantile & Detrended Worm Plot (`quantiles.png`)
+#### Quantile-Quantile Diagnostic (`quantiles.png`)
 
 ![NIST Weibull Q-Q Diagnostics](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/quantiles.png)
 
-*Classical Q-Q plot (left) and detrended Q-Q residual plot (right) confirming close agreement in original units across the lower and upper tails for the top four models.*
+*Quantile-Quantile (Q-Q) plot with 1:1 identity reference and sample quartile guides confirming close agreement in original units across the lower and upper tails for the top four models.*
 
 #### Probability-Probability & Detrended P-P Plot (`probabilities.png`)
 
@@ -462,11 +462,11 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 
 *Step ECDF with its wider small-sample 95% DKW confidence band ($\pm 0.215$), showing all top five skewed models staying close to the zero-residual line (`D_KS = 0.0579` for `weibull_2p_left_trunc`, `0.0677` for `lognorm`).*
 
-#### Quantile-Quantile & Detrended Worm Plot (`quantiles.png`)
+#### Quantile-Quantile Diagnostic (`quantiles.png`)
 
 ![NIST Lognormal Q-Q Diagnostics](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/quantiles.png)
 
-*Classical and detrended Q-Q panels revealing how `invgauss`, `fatiguelife`, `weibull_2p_left_trunc`, and `lognorm` track the upper-tail order statistics above `800`.*
+*Quantile-Quantile (Q-Q) plot revealing how `invgauss`, `fatiguelife`, `weibull_2p_left_trunc`, and `lognorm` track the upper-tail order statistics above `800`.*
 
 #### Probability-Probability & Detrended P-P Plot (`probabilities.png`)
 

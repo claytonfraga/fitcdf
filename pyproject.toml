@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fitcdf"
-version = "0.6.2"
+version = "0.6.3"
 description = "Standalone Python library for domain-agnostic tabular analysis and probability distribution fitting"
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.11"

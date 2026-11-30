@@ -42,7 +42,7 @@ __all__ = [
 
 PROVIDER_NAME = "fitcdf_core"
 CATALOG_SCHEMA_VERSION = "2.0"
-CATALOG_VERSION = "0.6.2"
+CATALOG_VERSION = "0.6.3"
 
 DistributionEntry = DistributionModel | TruncatedWeibullDistribution | PoissonBinomialModel
 

@@ -169,7 +169,7 @@ def test_catalog_snapshot_and_registry_resolution() -> None:
     """Catalog must expose exactly 56 native families under provider fitcdf_core."""
     snapshot = catalog_snapshot()
     assert snapshot["provider"] == "fitcdf_core"
-    assert snapshot["catalog_version"] == fitcdf.__version__ == "0.6.2"
+    assert snapshot["catalog_version"] == fitcdf.__version__ == "0.6.3"
     assert snapshot["total_families"] == 56
     assert snapshot["continuous_count"] == 44
     assert snapshot["discrete_count"] == 12

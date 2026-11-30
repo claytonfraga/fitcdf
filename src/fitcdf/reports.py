@@ -705,35 +705,53 @@ def generate_plots(
         "Residual F_n - F_hat",
     )
 
-    # 3. Classic Q-Q + Detrended Worm Plot
+    # 3. High-Clarity Quantile-Quantile (Q-Q) Diagnostic
     quantiles_figure = configure_figure(
-        13.5,
-        7.0,
-        "Quantile-Quantile (Q-Q) Diagnostic and Detrended Worm Plot",
+        13.8,
+        7.2,
+        "Quantile-Quantile (Q-Q) Diagnostic",
         subtitle,
     )
-    qq_axis, worm_axis = quantiles_figure.subplots(1, 2)
+    qq_axis = quantiles_figure.subplots()
+    qq_span = max(float(sorted_sample[-1] - sorted_sample[0]), 1e-12)
+    qq_pad = 0.06 * qq_span
+    qq_min_bound = float(sorted_sample[0]) - qq_pad
+    qq_max_bound = float(sorted_sample[-1]) + qq_pad
     qq_axis.plot(
-        [sorted_sample[0], sorted_sample[-1]],
-        [sorted_sample[0], sorted_sample[-1]],
+        [qq_min_bound, qq_max_bound],
+        [qq_min_bound, qq_max_bound],
         "--",
-        color="#64748B",
-        linewidth=1.1,
-        label="1:1 identity",
+        color="#334155",
+        linewidth=1.5,
+        label="1:1 identity (y = x)",
+        zorder=2,
     )
+    q1_val, q2_val, q3_val = np.quantile(sorted_sample, [0.25, 0.50, 0.75])
+    for quartile_val, quartile_label in ((q1_val, "Q1"), (q2_val, "Q2"), (q3_val, "Q3")):
+        qq_axis.axvline(
+            float(quartile_val), color="#E2E8F0", linestyle=":", linewidth=0.9, zorder=1
+        )
+        qq_axis.axhline(
+            float(quartile_val), color="#E2E8F0", linestyle=":", linewidth=0.9, zorder=1
+        )
+        qq_axis.text(
+            float(quartile_val),
+            qq_min_bound + 0.015 * qq_span,
+            quartile_label,
+            fontsize=7.5,
+            color="#64748B",
+            ha="center",
+            va="bottom",
+            zorder=2,
+        )
     style_axis(
         qq_axis,
-        "Classic Q-Q Plot",
+        "Observed vs. Theoretical Quantiles (Original Units)",
         "Theoretical quantile F^-1(p)",
-        "Observed sample quantile",
+        f"Observed quantile of {feature_name}",
     )
-    worm_axis.axhline(0.0, color="#64748B", linestyle="--", linewidth=1.1)
-    style_axis(
-        worm_axis,
-        "Detrended Worm Plot (Vertical Deviation)",
-        "Theoretical quantile F^-1(p)",
-        "Observed - Theoretical",
-    )
+    qq_axis.set_xlim(qq_min_bound, qq_max_bound)
+    qq_axis.set_ylim(qq_min_bound, qq_max_bound)
 
     # 4. Classic P-P + Detrended P-P
     probabilities_figure = configure_figure(
@@ -905,25 +923,28 @@ def generate_plots(
                         linewidth=1.6,
                         label=legend_label,
                     )
-                    qq_axis.plot(
-                        theoretical_quantiles,
-                        qq_sample,
-                        ".",
-                        color=color,
-                        markersize=3.5,
-                        alpha=0.8,
-                        label=legend_label,
-                    )
-                    worm_axis.plot(
-                        theoretical_quantiles,
-                        qq_sample - theoretical_quantiles,
-                        ".-",
-                        color=color,
-                        markersize=2.8,
-                        linewidth=1.0,
-                        alpha=0.85,
-                        label=legend_label,
-                    )
+                    qq_markers = ("o", "s", "^", "D", "v")
+                    qq_marker = qq_markers[(position - 1) % len(qq_markers)]
+                    finite_qq = np.isfinite(theoretical_quantiles) & np.isfinite(qq_sample)
+                    if np.any(finite_qq):
+                        qq_theo_plot = theoretical_quantiles[finite_qq]
+                        qq_obs_plot = qq_sample[finite_qq]
+                        mark_step = max(1, qq_theo_plot.size // 35)
+                        qq_axis.plot(
+                            qq_theo_plot,
+                            qq_obs_plot,
+                            linestyle=line_style,
+                            marker=qq_marker,
+                            markevery=mark_step,
+                            color=color,
+                            linewidth=1.7 if position == 1 else 1.25,
+                            markersize=5.2 if position == 1 else 4.0,
+                            markeredgecolor="#FFFFFF",
+                            markeredgewidth=0.5,
+                            alpha=0.92 if position == 1 else 0.78,
+                            label=legend_label,
+                            zorder=3 + (5 - position),
+                        )
                     pp_axis.plot(
                         sample_cdf,
                         qq_probs,
@@ -966,7 +987,6 @@ def generate_plots(
     for legend_axis in (
         cdf_axis,
         qq_axis,
-        worm_axis,
         pp_axis,
         pp_residual_axis,
         survival_axis,
@@ -974,7 +994,12 @@ def generate_plots(
         handles, _labels = legend_axis.get_legend_handles_labels()
         if handles:
             legend_axis.legend(
-                fontsize=7.5, frameon=True, facecolor="#FFFFFF", edgecolor=GRID_COLOR
+                fontsize=8.0 if legend_axis is qq_axis else 7.5,
+                loc="upper left" if legend_axis is qq_axis else "best",
+                frameon=True,
+                framealpha=0.95,
+                facecolor="#FFFFFF",
+                edgecolor=GRID_COLOR,
             )
 
     figure_map = {
