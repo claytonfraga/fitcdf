@@ -137,7 +137,14 @@ def _draw_pdf_panel(
         ylabel="Density f(x)" if data_type == "continuous" else "Probability mass P(X = x)",
     )
     axis.legend(
-        fontsize=7.5, loc="upper left", frameon=True, facecolor="#FFFFFF", edgecolor=GRID_COLOR
+        fontsize=10.0,
+        loc="upper left",
+        frameon=True,
+        framealpha=0.94,
+        facecolor="#FFFFFF",
+        edgecolor=GRID_COLOR,
+        borderpad=0.5,
+        labelspacing=0.35,
     )
 
 
@@ -228,7 +235,15 @@ def _draw_cdf_panel(
         ylabel="Cumulative probability F(x)",
     )
     axis.set_ylim(-0.02, 1.02)
-    axis.legend(fontsize=7.5, frameon=True, facecolor="#FFFFFF", edgecolor=GRID_COLOR)
+    axis.legend(
+        fontsize=10.0,
+        frameon=True,
+        framealpha=0.94,
+        facecolor="#FFFFFF",
+        edgecolor=GRID_COLOR,
+        borderpad=0.5,
+        labelspacing=0.35,
+    )
     return closest_ks
 
 
@@ -449,11 +464,11 @@ def plot_distributions(
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         for panel_key, width, title in (
-            ("pdf", 9.5, "Observed Data and Selected Distribution Densities"),
-            ("cdf", 9.5, "Empirical CDF and Selected Distribution CDFs"),
-            ("pdf_cdf", 16.0, "Observed Data with PDF and CDF of Selected Distributions"),
+            ("pdf", 11.5, "Observed Data and Selected Distribution Densities"),
+            ("cdf", 11.5, "Empirical CDF and Selected Distribution CDFs"),
+            ("pdf_cdf", 16.5, "Observed Data with PDF and CDF of Selected Distributions"),
         ):
-            figure = configure_figure(width, 5.8, title, subtitle)
+            figure = configure_figure(width, 6.8, title, subtitle)
             if panel_key == "pdf_cdf":
                 pdf_axis, cdf_axis = figure.subplots(1, 2)
                 _draw_pdf_panel(pdf_axis, sample, data_type, curves, grid_points, feature_name)

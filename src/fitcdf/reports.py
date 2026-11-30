@@ -10,6 +10,7 @@ import math
 import os
 import re
 import tempfile
+import textwrap
 import unicodedata
 import warnings
 from datetime import UTC, datetime
@@ -349,14 +350,14 @@ def style_axis(
     axis.spines["bottom"].set_color("#3F3F46")
     axis.spines["left"].set_linewidth(0.8)
     axis.spines["bottom"].set_linewidth(0.8)
-    axis.tick_params(colors="#27272A", labelsize=10.5)
+    axis.tick_params(colors="#27272A", labelsize=11.5)
     axis.grid(True, linestyle="--", linewidth=0.5, color=GRID_COLOR, alpha=0.85, zorder=0)
     if title:
-        axis.set_title(title, fontsize=12, fontweight="bold", color=INK_COLOR, loc="left", pad=10)
+        axis.set_title(title, fontsize=13.5, fontweight="bold", color=INK_COLOR, loc="left", pad=10)
     if xlabel:
-        axis.set_xlabel(xlabel, fontsize=11, color="#27272A")
+        axis.set_xlabel(xlabel, fontsize=12.5, color="#27272A", labelpad=6)
     if ylabel:
-        axis.set_ylabel(ylabel, fontsize=11, color="#27272A")
+        axis.set_ylabel(ylabel, fontsize=12.5, color="#27272A", labelpad=6)
 
 
 def summarize_header(sample: np.ndarray) -> str:
@@ -378,6 +379,25 @@ def summarize_header(sample: np.ndarray) -> str:
     )
 
 
+def _wrap_header_text(text: str, max_chars: int) -> str:
+    """Wrap each header line to fit cleanly inside the figure width without right-edge clipping."""
+    wrapped_lines: list[str] = []
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped:
+            continue
+        wrapped_lines.extend(
+            textwrap.wrap(
+                stripped,
+                width=max_chars,
+                break_long_words=False,
+                break_on_hyphens=False,
+            )
+            or [stripped]
+        )
+    return "\n".join(wrapped_lines)
+
+
 def configure_figure(width: float, height: float, suptitle: str, subtitle: str) -> Any:
     """Create a 200-DPI Agg-backed Matplotlib Figure with consistent publication layout."""
     if "MPLCONFIGDIR" not in os.environ:
@@ -390,12 +410,14 @@ def configure_figure(width: float, height: float, suptitle: str, subtitle: str) 
 
     figure = Figure(figsize=(width, height), dpi=200, facecolor="#FFFFFF", layout="constrained")
     FigureCanvasAgg(figure)
+    max_chars = max(55, int(width * 7.8))
+    header_text = _wrap_header_text(f"{suptitle}\n{subtitle}", max_chars)
     figure.suptitle(
-        f"{suptitle}\n{subtitle}",
-        fontsize=12.5,
+        header_text,
+        fontsize=13.0,
         fontweight="bold",
         color=INK_COLOR,
-        x=0.01,
+        x=0.015,
         ha="left",
     )
     return figure
@@ -506,21 +528,28 @@ def mark_ks_distance(
         zorder=7,
     )
 
-    y_midpoint = 0.5 * (y_lower + y_upper)
+    y_midpoint = min(0.86, max(0.14, 0.5 * (y_lower + y_upper)))
+    x_min, x_max = axis.get_xlim()
+    x_span = x_max - x_min
+    x_frac = (critical_x - x_min) / x_span if x_span > 0.0 else 0.5
+    place_left = x_frac > 0.62
+    if not place_left and 0.25 <= x_frac <= 0.62 and y_midpoint <= 0.58:
+        y_midpoint = min(0.86, y_midpoint + 0.12)
     callout_text = f"Max KS distance\nD_KS = {d_ks:.4f}\nat x = {critical_x:.4g}"
     axis.text(
         critical_x,
         y_midpoint,
-        f"  {callout_text}",
-        fontsize=7.5,
+        f"{callout_text}  " if place_left else f"  {callout_text}",
+        fontsize=9.5,
         color="#7F1D1D",
+        horizontalalignment="right" if place_left else "left",
         verticalalignment="center",
         bbox={
-            "boxstyle": "round,pad=0.25",
+            "boxstyle": "round,pad=0.32",
             "facecolor": "#FEF2F2",
             "edgecolor": color,
-            "alpha": 0.9,
-            "linewidth": 0.8,
+            "alpha": 0.92,
+            "linewidth": 0.9,
         },
         zorder=8,
     )
@@ -609,9 +638,9 @@ def generate_plots(
     dkw_band = min(1.0, math.sqrt(math.log(2.0 / 0.05) / (2.0 * sample_size)))
 
     rankings = list(comparison.get("rankings", []))
-    data_types = sorted({group.get("data_type", "continuous") for group in rankings}) or [
-        "continuous"
-    ]
+    data_types = sorted(
+        {group.get("data_type", "continuous") for group in rankings if group.get("fits")}
+    ) or ["continuous"]
 
     # 1. Density / Probability Mass Function with marginal rug plot and mean/median references
     density_figure = configure_figure(
@@ -738,8 +767,9 @@ def generate_plots(
             float(quartile_val),
             qq_min_bound + 0.015 * qq_span,
             quartile_label,
-            fontsize=7.5,
-            color="#64748B",
+            fontsize=10.0,
+            fontweight="bold",
+            color="#475569",
             ha="center",
             va="bottom",
             zorder=2,
@@ -755,8 +785,8 @@ def generate_plots(
 
     # 4. Classic P-P + Detrended P-P
     probabilities_figure = configure_figure(
-        13.5,
-        7.0,
+        14.6,
+        7.4,
         "Probability-Probability (P-P) Diagnostic and Deviation Profile",
         subtitle,
     )
@@ -805,15 +835,21 @@ def generate_plots(
         zorder=4,
     )
     survival_axis.set_yscale("log")
-    for tail_prob, tail_label in ((0.10, "P90"), (0.05, "P95"), (0.01, "P99")):
+    for tail_prob, tail_label, y_factor, v_align in (
+        (0.10, "P90", 1.08, "bottom"),
+        (0.05, "P95", 0.88, "top"),
+        (0.01, "P99", 0.85, "top"),
+    ):
         if sample_size * tail_prob >= 1.0:
             survival_axis.axhline(tail_prob, color="#CBD5E1", linestyle=":", linewidth=0.8)
             survival_axis.text(
                 float(sorted_sample[0]),
-                tail_prob * 1.12,
+                tail_prob * y_factor,
                 f"{tail_label} (S={tail_prob:.2f})",
-                fontsize=7.5,
+                fontsize=9.5,
+                fontweight="normal",
                 color=SUBTITLE_COLOR,
+                va=v_align,
             )
     style_axis(
         survival_axis,
@@ -978,11 +1014,18 @@ def generate_plots(
             [critical_x], [signed_dev], "o", color="#DC2626", markersize=4.5, zorder=7
         )
 
+    density_legend_size = 9.5 if len(axis_by_type) > 1 else 10.5
     for density_axis in axis_by_type.values():
         handles, _labels = density_axis.get_legend_handles_labels()
         if handles:
             density_axis.legend(
-                fontsize=7.5, frameon=True, facecolor="#FFFFFF", edgecolor=GRID_COLOR
+                fontsize=density_legend_size,
+                frameon=True,
+                framealpha=0.94,
+                facecolor="#FFFFFF",
+                edgecolor=GRID_COLOR,
+                borderpad=0.5,
+                labelspacing=0.35,
             )
     for legend_axis in (
         cdf_axis,
@@ -993,14 +1036,26 @@ def generate_plots(
     ):
         handles, _labels = legend_axis.get_legend_handles_labels()
         if handles:
-            legend_axis.legend(
-                fontsize=8.0 if legend_axis is qq_axis else 7.5,
-                loc="upper left" if legend_axis is qq_axis else "best",
-                frameon=True,
-                framealpha=0.95,
-                facecolor="#FFFFFF",
-                edgecolor=GRID_COLOR,
+            is_side_by_side = legend_axis in (pp_axis, pp_residual_axis)
+            legend_fontsize = 9.5 if is_side_by_side else (9.5 if legend_axis is cdf_axis else 10.5)
+            legend_loc = (
+                "upper left"
+                if legend_axis is qq_axis
+                else ("lower right" if legend_axis is cdf_axis else "best")
             )
+            legend_kwargs: dict[str, Any] = {
+                "fontsize": legend_fontsize,
+                "loc": legend_loc,
+                "frameon": True,
+                "framealpha": 0.94,
+                "facecolor": "#FFFFFF",
+                "edgecolor": GRID_COLOR,
+                "borderpad": 0.5,
+                "labelspacing": 0.35,
+            }
+            if legend_axis is pp_axis:
+                legend_kwargs["markerscale"] = 1.6
+            legend_axis.legend(**legend_kwargs)
 
     figure_map = {
         "density": density_figure,

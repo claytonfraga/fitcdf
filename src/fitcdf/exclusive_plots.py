@@ -564,14 +564,14 @@ def generate_exclusive_plots(
             f"{feature_name} — {fit.get('name', family)} ({family})\n"
             f"{role_badge} · rank {rank} · {method_label} · {data_type} · {criterion_label}"
         )
-        subtitle = textwrap.fill(_metrics_summary(fit, criterion), 115)
+        subtitle = _metrics_summary(fit, criterion)
         footer = (
             f"{_decision_narrative(decision, selection, criterion)} "
             "See the model report.md and the feature report.md for full comparisons."
         )
 
         for modality in ("pdf", "cdf"):
-            figure = configure_figure(13.0, 8.2, textwrap.fill(title, 115), subtitle)
+            figure = configure_figure(13.0, 8.4, title, subtitle)
             axis = figure.subplots()
             if modality == "pdf":
                 draw_sample(axis, sample, data_type)
@@ -603,8 +603,23 @@ def generate_exclusive_plots(
                     (fit.get("diagnostics") or {}).get("ks_analysis"),
                     family,
                 )
-            axis.legend(loc="best", fontsize=8, framealpha=0.95)
-            figure.supxlabel(textwrap.fill(footer, 135), fontsize=8, ha="left", x=0.02)
+            axis.legend(
+                loc="best",
+                fontsize=10.5,
+                frameon=True,
+                framealpha=0.95,
+                facecolor="#FFFFFF",
+                edgecolor="#E2E8F0",
+                borderpad=0.5,
+                labelspacing=0.35,
+            )
+            figure.supxlabel(
+                textwrap.fill(footer, 108),
+                fontsize=10.0,
+                ha="left",
+                x=0.015,
+                color="#475569",
+            )
             figure.savefig(model_dir / f"{modality}.png", dpi=200, bbox_inches="tight")
             figure.clear()
 
