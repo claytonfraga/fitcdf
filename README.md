@@ -1,9 +1,9 @@
 # fitcdf
 
-[![Version](https://img.shields.io/badge/version-0.6.0-0072B2.svg)](pyproject.toml)
-[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-0072B2.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.6.1-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Catalog](https://img.shields.io/badge/catalog-56%20distributions-009E73.svg)](#supported-families-56-distributions)
-[![Typing](https://img.shields.io/badge/typing-PEP%20561%20typed-56B4E9.svg)](src/fitcdf/py.typed)
+[![Typing](https://img.shields.io/badge/typing-PEP%20561%20typed-56B4E9.svg)](https://github.com/claytonfraga/fitcdf/blob/main/src/fitcdf/py.typed)
 
 **Python library for domain-agnostic tabular analysis and univariate probability distribution fitting.**
 
@@ -159,7 +159,7 @@ if __name__ == "__main__":
     main()
 ```
 
-For a complete runnable script that generates a documented `Normal(loc=10.0, scale=2.5)` demo sample when no input path is supplied—or analyzes your own CSV when `--input` and `--column` are passed—see [examples/use_library.py](examples/use_library.py):
+For a complete runnable script that generates a documented `Normal(loc=10.0, scale=2.5)` demo sample when no input path is supplied—or analyzes your own CSV when `--input` and `--column` are passed—see [examples/use_library.py](https://github.com/claytonfraga/fitcdf/blob/main/examples/use_library.py):
 
 ```bash
 python examples/use_library.py
@@ -295,67 +295,67 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 
 #### Comparative Density (`density.png`)
 
-![NIST Weibull Comparative Density](docs/case_studies/nist_weibull/density.png)
+![NIST Weibull Comparative Density](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/density.png)
 
 *Freedman–Diaconis histogram and marginal rug overlaid with the top five fitted densities; the Weibull/Rayleigh cluster matches both the mode near `0.7` and the right-skewed decay, while `gamma` shifts the peak too far left.*
 
 #### Empirical CDF & Residual Deviation (`cumulative.png`)
 
-![NIST Weibull Cumulative Distribution](docs/case_studies/nist_weibull/cumulative.png)
+![NIST Weibull Cumulative Distribution](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/cumulative.png)
 
 *Empirical step CDF with its 95% Dvoretzky–Kiefer–Wolfowitz (DKW) simultaneous band, maximum KS distance callout (`D_KS = 0.0234` for `weibull_min`), and bottom residual panel $F_n(x) - \hat{F}(x)$ staying well inside the confidence limits.*
 
 #### Quantile-Quantile & Detrended Worm Plot (`quantiles.png`)
 
-![NIST Weibull Q-Q Diagnostics](docs/case_studies/nist_weibull/quantiles.png)
+![NIST Weibull Q-Q Diagnostics](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/quantiles.png)
 
 *Classical Q-Q plot (left) and detrended Q-Q residual plot (right) confirming close agreement in original units across the lower and upper tails for the top four models.*
 
 #### Probability-Probability & Detrended P-P Plot (`probabilities.png`)
 
-![NIST Weibull P-P Diagnostics](docs/case_studies/nist_weibull/probabilities.png)
+![NIST Weibull P-P Diagnostics](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/probabilities.png)
 
 *Classical P-P plot with the 95% DKW band (left) and detrended P-P residuals (right), highlighting central probability-mass agreement and exposing the S-shaped misfit of `gamma`.*
 
 #### Log-Scale Survival Function (`survival.png`)
 
-![NIST Weibull Survival Function](docs/case_studies/nist_weibull/survival.png)
+![NIST Weibull Survival Function](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/survival.png)
 
 *Log-scale empirical survival curve $S(x) = 1 - F(x)$ with upper-tail reference percentiles ($P_{90}, P_{95}, P_{99}$) separating Weibull-like tail decay from heavier-tailed alternatives.*
 
 #### Information Criteria & Empirical Discrepancies (`criteria.png`)
 
-![NIST Weibull Selection Criteria](docs/case_studies/nist_weibull/criteria.png)
+![NIST Weibull Selection Criteria](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/criteria.png)
 
 *Side-by-side comparison of AIC scores, Akaike weights, and empirical KS / Cramér–von Mises distances showing the crisp gap between the top four models ($\text{AIC} \in [584.8, 587.4]$) and the remaining six candidates ($\text{AIC} \ge 613.5$).*
 
 #### Observation-Order Trajectory & Marginal Dispersion (`series.png`)
 
-![NIST Weibull Observation Series](docs/case_studies/nist_weibull/series.png)
+![NIST Weibull Observation Series](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/series.png)
 
 *Row-order trajectory with $\pm 1\text{ SD}$ band, moving average, and marginal boxplot verifying stability and absence of structural drift across all 500 observations.*
 
 #### Standalone Comparative PDF (`pdf.png`)
 
-![NIST Weibull Standalone PDF](docs/case_studies/nist_weibull/pdf.png)
+![NIST Weibull Standalone PDF](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/pdf.png)
 
 *Standalone comparative PDF panel formatted for direct inclusion in reports and slides.*
 
 #### Standalone Comparative CDF (`cdf.png`)
 
-![NIST Weibull Standalone CDF](docs/case_studies/nist_weibull/cdf.png)
+![NIST Weibull Standalone CDF](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/cdf.png)
 
 *Standalone comparative CDF and residual deviation panel isolating the top candidates.*
 
 #### Rank-1 Model PDF (`models/mle/continuous/01_rayleigh/pdf.png`)
 
-![NIST Weibull Rank-1 Model PDF](docs/case_studies/nist_weibull/model_winner_pdf.png)
+![NIST Weibull Rank-1 Model PDF](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/model_winner_pdf.png)
 
 *Dedicated single-model density plot for the rank-1 AIC winner (`rayleigh`) without competing curves.*
 
 #### Rank-1 Model CDF (`models/mle/continuous/01_rayleigh/cdf.png`)
 
-![NIST Weibull Rank-1 Model CDF](docs/case_studies/nist_weibull/model_winner_cdf.png)
+![NIST Weibull Rank-1 Model CDF](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/model_winner_cdf.png)
 
 *Dedicated single-model CDF plot for `rayleigh` pinning its maximum Kolmogorov–Smirnov discrepancy coordinate (`D_KS = 0.0311`).*
 
@@ -437,67 +437,67 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 
 #### Comparative Density (`density.png`)
 
-![NIST Lognormal Comparative Density](docs/case_studies/nist_lognormal/density.png)
+![NIST Lognormal Comparative Density](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/density.png)
 
 *Right-skewed empirical histogram (`skewness = 2.34`, `excess kurtosis = 6.14`) overlaid with the top five skewed candidates, capturing both the sharp lower concentration and the long right tail up to `1568.3`.*
 
 #### Empirical CDF & Residual Deviation (`cumulative.png`)
 
-![NIST Lognormal Cumulative Distribution](docs/case_studies/nist_lognormal/cumulative.png)
+![NIST Lognormal Cumulative Distribution](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/cumulative.png)
 
 *Step ECDF with its wider small-sample 95% DKW confidence band ($\pm 0.215$), showing all top five skewed models staying close to the zero-residual line (`D_KS = 0.0579` for `weibull_2p_left_trunc`, `0.0677` for `lognorm`).*
 
 #### Quantile-Quantile & Detrended Worm Plot (`quantiles.png`)
 
-![NIST Lognormal Q-Q Diagnostics](docs/case_studies/nist_lognormal/quantiles.png)
+![NIST Lognormal Q-Q Diagnostics](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/quantiles.png)
 
 *Classical and detrended Q-Q panels revealing how `invgauss`, `fatiguelife`, `weibull_2p_left_trunc`, and `lognorm` track the upper-tail order statistics above `800`.*
 
 #### Probability-Probability & Detrended P-P Plot (`probabilities.png`)
 
-![NIST Lognormal P-P Diagnostics](docs/case_studies/nist_lognormal/probabilities.png)
+![NIST Lognormal P-P Diagnostics](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/probabilities.png)
 
 *Classical and detrended P-P panels confirming tight calibration across the full cumulative probability range `[0, 1]` inside the 95% DKW envelope.*
 
 #### Log-Scale Survival Function (`survival.png`)
 
-![NIST Lognormal Survival Function](docs/case_studies/nist_lognormal/survival.png)
+![NIST Lognormal Survival Function](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/survival.png)
 
 *Log-scale survival trajectories highlighting upper-tail behavior past $P_{90}$, $P_{95}$, and $P_{99}$, where `lognorm`, `invgauss`, and `fatiguelife` closely bound the extreme observations.*
 
 #### Information Criteria & Empirical Discrepancies (`criteria.png`)
 
-![NIST Lognormal Selection Criteria](docs/case_studies/nist_lognormal/criteria.png)
+![NIST Lognormal Selection Criteria](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/criteria.png)
 
 *Criteria summary quantifying the near-tie among the top four skewed laws ($\Delta\text{AIC} \le 1.44$) and the sharp separation from symmetric `norm` ($\Delta\text{AIC} = 49.93$).*
 
 #### Observation-Order Trajectory & Marginal Dispersion (`series.png`)
 
-![NIST Lognormal Observation Series](docs/case_studies/nist_lognormal/series.png)
+![NIST Lognormal Observation Series](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/series.png)
 
 *Row-order trajectory and marginal boxplot displaying the right-skewed upper outliers without systematic index drift across the 40 observations.*
 
 #### Standalone Comparative PDF (`pdf.png`)
 
-![NIST Lognormal Standalone PDF](docs/case_studies/nist_lognormal/pdf.png)
+![NIST Lognormal Standalone PDF](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/pdf.png)
 
 *Standalone comparative PDF panel summarizing the five highest-ranked skewed candidates.*
 
 #### Standalone Comparative CDF (`cdf.png`)
 
-![NIST Lognormal Standalone CDF](docs/case_studies/nist_lognormal/cdf.png)
+![NIST Lognormal Standalone CDF](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/cdf.png)
 
 *Standalone comparative CDF and residual deviation panel for the Lognormal case study.*
 
 #### Rank-1 Model PDF (`models/mle/continuous/01_invgauss/pdf.png`)
 
-![NIST Lognormal Rank-1 Model PDF](docs/case_studies/nist_lognormal/model_winner_pdf.png)
+![NIST Lognormal Rank-1 Model PDF](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/model_winner_pdf.png)
 
 *Dedicated single-model density plot for the rank-1 AIC candidate (`invgauss`) showing its fit across the heavy right tail.*
 
 #### Rank-1 Model CDF (`models/mle/continuous/01_invgauss/cdf.png`)
 
-![NIST Lognormal Rank-1 Model CDF](docs/case_studies/nist_lognormal/model_winner_cdf.png)
+![NIST Lognormal Rank-1 Model CDF](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/model_winner_cdf.png)
 
 *Dedicated single-model CDF plot for `invgauss` highlighting its maximum Kolmogorov–Smirnov discrepancy (`D_KS = 0.0858`).*
 
@@ -545,4 +545,4 @@ The probability definitions, parameterizations, estimation procedures, and diagn
 - **Balakrishnan, N., & Nevzorov, V. B. (2003).** *A Primer on Statistical Distributions.* Wiley-Interscience.
 - **Thomopoulos, N. T. (2017).** *Statistical Distributions: Applications and Parameter Estimates.* Springer International Publishing.
 - **NIST/SEMATECH (2012).** *e-Handbook of Statistical Methods.* National Institute of Standards and Technology (source of the `RANDWEIB.DAT` and `LGN2.DAT` benchmark samples).
-- Additional bibliographic references on information criteria, goodness-of-fit diagnostics, and model selection are cataloged in [docs/references.md](docs/references.md).
+- Additional bibliographic references on information criteria, goodness-of-fit diagnostics, and model selection are included inside each generated feature `report.md`.

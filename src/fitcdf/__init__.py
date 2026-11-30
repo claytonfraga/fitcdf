@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from fitcdf.analysis import analyze_dataset
     from fitcdf.comparison import compare_distributions
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 
 __all__ = [
     "__version__",
