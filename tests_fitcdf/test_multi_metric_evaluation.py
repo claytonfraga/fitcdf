@@ -330,7 +330,9 @@ def test_analyze_dataset_single_and_consensus_reports_csv_and_plots(tmp_path: Pa
     ks_feature_dir = Path(ks_report["artifacts"]["features"]["duration_ms"])
     ks_md = (ks_feature_dir / "report.md").read_text(encoding="utf-8")
     assert "— KS" in ks_md
-    assert (ks_feature_dir / "criteria.png").is_file()
+    assert (ks_feature_dir / "density.png").is_file()
+    assert not (ks_feature_dir / "criteria.png").exists()
+    assert not (ks_feature_dir / "series.png").exists()
     with (ks_feature_dir / "results.csv").open(encoding="utf-8", newline="") as handle:
         ks_rows = list(csv.reader(handle, delimiter=";"))
     assert tuple(ks_rows[0]) == CSV_COLUMNS
@@ -418,7 +420,7 @@ def test_examples_use_library_metrics_cli(
         assert "Coverage  :" in all_stdout
         assert "Per-metric Rank-1:" in all_stdout
         assert "KS=" in all_stdout
-        assert list(results_all.rglob("criteria.png"))
+        assert list(results_all.rglob("density.png"))
     finally:
         os.chdir(previous_cwd)
 

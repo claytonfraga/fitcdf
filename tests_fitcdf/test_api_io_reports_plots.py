@@ -53,14 +53,12 @@ PORTUGUESE_FORBIDDEN_TERMS = (
     "incompativel",
 )
 
-EXPECTED_NINE_PLOTS = {
+EXPECTED_SEVEN_PLOTS = {
     "density.png",
     "cumulative.png",
     "quantiles.png",
     "probabilities.png",
     "survival.png",
-    "criteria.png",
-    "series.png",
     "pdf.png",
     "cdf.png",
 }
@@ -289,7 +287,7 @@ def test_analyze_dataset_default_folder_artifacts_and_english_contract(tmp_path:
         assert results_csv.is_file()
 
         png_names = {png_file.name for png_file in feature_dir.glob("*.png")}
-        assert png_names == EXPECTED_NINE_PLOTS
+        assert png_names == EXPECTED_SEVEN_PLOTS
 
         # Verify results.csv has 28 exact English columns (24 base + 4 consensus) and ';'
         with results_csv.open(encoding="utf-8", newline="") as csv_handle:

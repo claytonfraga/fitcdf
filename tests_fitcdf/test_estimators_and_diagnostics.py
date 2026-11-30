@@ -850,16 +850,10 @@ def test_estimators_validation_fallbacks_non_mle_4p_and_discrete_edge_branches()
     assert fit_family("lognorm", pos_sample, bounds={"loc": (-1.0, 0.5)})["analytical"] is False
     assert fit_family("rayleigh", neg_and_pos)["status"] in {"fitted", "failed"}
     assert fit_family("halfnorm", neg_and_pos)["status"] in {"fitted", "failed"}
-    assert fit_family("bernoulli", [0.0, 1.0, 2.0, 3.0], budget=300)["status"] in {
-        "fitted",
-        "failed",
-    }
-    assert fit_family("poisson", [-2.0, -1.0, 0.0, 1.0], budget=300)["status"] in {
-        "fitted",
-        "failed",
-    }
-    assert fit_family("geom", [0.0, 1.0, 2.0, 3.0], budget=300)["status"] in {"fitted", "failed"}
-    assert fit_family("planck", [-1.0, 0.0, 1.0, 2.0], budget=300)["status"] in {"fitted", "failed"}
+    assert fit_family("bernoulli", [0.0, 1.0, 2.0, 3.0], budget=300)["status"] == "incompatible"
+    assert fit_family("poisson", [-2.0, -1.0, 0.0, 1.0], budget=300)["status"] == "incompatible"
+    assert fit_family("geom", [0.0, 1.0, 2.0, 3.0], budget=300)["status"] == "incompatible"
+    assert fit_family("planck", [-1.0, 0.0, 1.0, 2.0], budget=300)["status"] == "incompatible"
     assert fit_family("randint", [0.0, 1.0, 2.0, 3.0], bounds={"high": (1.0, 2.0)}, budget=300)[
         "status"
     ] in {"fitted", "failed"}
@@ -925,12 +919,12 @@ def test_estimators_validation_fallbacks_non_mle_4p_and_discrete_edge_branches()
     )
     assert binom_fixed_p["status"] == "fitted"
     binom_neg = fit_family("binom", [-2.0, -1.0, 0.0, 1.0], budget=120)
-    assert binom_neg["status"] == "failed"
+    assert binom_neg["status"] == "incompatible"
     binom_infeas = fit_family("binom", [1.0, 5.0, 8.0], bounds={"n": (1.0, 4.0)}, budget=120)
     assert binom_infeas["status"] == "failed"
 
     hypergeom_neg = fit_family("hypergeom", [-1.0, 0.0, 1.0, 2.0], budget=120)
-    assert hypergeom_neg["status"] == "failed"
+    assert hypergeom_neg["status"] == "incompatible"
     hypergeom_infeas = fit_family(
         "hypergeom", [1.0, 2.0, 5.0], bounds={"M": (1.0, 3.0), "n": (1.0, 3.0), "N": (1.0, 3.0)}
     )
@@ -951,7 +945,7 @@ def test_estimators_validation_fallbacks_non_mle_4p_and_discrete_edge_branches()
     )
     assert betabinom_fixed_ab["status"] == "fitted"
     betabinom_neg = fit_family("betabinom", [-1.0, 0.0, 1.0, 2.0], budget=120)
-    assert betabinom_neg["status"] == "failed"
+    assert betabinom_neg["status"] == "incompatible"
     betabinom_infeas = fit_family(
         "betabinom", [1.0, 5.0, 8.0], bounds={"n": (1.0, 4.0)}, budget=120
     )
