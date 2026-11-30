@@ -313,7 +313,28 @@ class TruncatedWeibullDistribution:
         loc: float = 0.0,
         scale: float = 1.0,
     ) -> Any:
-        return 1.0 - self.cdf(values, shape, threshold, loc=loc, scale=scale)
+        array = np.asarray(values, dtype=float)
+        is_scalar = array.ndim == 0
+        array_1d = np.atleast_1d(array)
+        if not self._validate_scalars(shape, threshold, loc, scale):
+            return float("nan") if is_scalar else np.full(array_1d.shape, np.nan)
+        shape_val = float(shape)
+        threshold_val = float(threshold)
+        loc_val = float(loc)
+        scale_val = float(scale)
+        if self.direction == "left":
+            output = np.ones(array_1d.shape, dtype=float)
+            mask = array_1d > threshold_val
+            if np.any(mask):
+                standardized = (array_1d[mask] - loc_val) / scale_val
+                standardized_left = max(0.0, (threshold_val - loc_val) / scale_val)
+                delta = np.power(standardized, shape_val) - (standardized_left**shape_val)
+                output[mask] = np.exp(-np.maximum(delta, 0.0))
+            return float(output[0]) if is_scalar else output
+        cdf_vals = self.cdf(values, shape, threshold, loc=loc, scale=scale)
+        return (
+            float(max(0.0, 1.0 - float(cdf_vals))) if is_scalar else np.maximum(0.0, 1.0 - cdf_vals)
+        )
 
     def logcdf(
         self,
@@ -323,8 +344,17 @@ class TruncatedWeibullDistribution:
         loc: float = 0.0,
         scale: float = 1.0,
     ) -> Any:
-        clipped = np.clip(self.cdf(values, shape, threshold, loc=loc, scale=scale), 1e-300, 1.0)
-        return np.log(clipped)
+        cdf_vals = self.cdf(values, shape, threshold, loc=loc, scale=scale)
+        array = np.asarray(cdf_vals, dtype=float)
+        is_scalar = array.ndim == 0
+        array_1d = np.atleast_1d(array)
+        output = np.full(array_1d.shape, -np.inf, dtype=float)
+        nan_mask = np.isnan(array_1d)
+        pos_mask = array_1d > 0.0
+        output[nan_mask] = np.nan
+        if np.any(pos_mask):
+            output[pos_mask] = np.log(array_1d[pos_mask])
+        return float(output[0]) if is_scalar else output
 
     def logsf(
         self,
@@ -334,8 +364,33 @@ class TruncatedWeibullDistribution:
         loc: float = 0.0,
         scale: float = 1.0,
     ) -> Any:
-        clipped = np.clip(self.sf(values, shape, threshold, loc=loc, scale=scale), 1e-300, 1.0)
-        return np.log(clipped)
+        array = np.asarray(values, dtype=float)
+        is_scalar = array.ndim == 0
+        array_1d = np.atleast_1d(array)
+        if not self._validate_scalars(shape, threshold, loc, scale):
+            return float("nan") if is_scalar else np.full(array_1d.shape, np.nan)
+        if self.direction == "left":
+            shape_val = float(shape)
+            threshold_val = float(threshold)
+            loc_val = float(loc)
+            scale_val = float(scale)
+            output = np.zeros(array_1d.shape, dtype=float)
+            mask = array_1d > threshold_val
+            if np.any(mask):
+                standardized = (array_1d[mask] - loc_val) / scale_val
+                standardized_left = max(0.0, (threshold_val - loc_val) / scale_val)
+                delta = np.power(standardized, shape_val) - (standardized_left**shape_val)
+                output[mask] = -np.maximum(delta, 0.0)
+            return float(output[0]) if is_scalar else output
+        sf_vals = np.asarray(self.sf(values, shape, threshold, loc=loc, scale=scale), dtype=float)
+        sf_1d = np.atleast_1d(sf_vals)
+        output = np.full(sf_1d.shape, -np.inf, dtype=float)
+        nan_mask = np.isnan(sf_1d)
+        pos_mask = sf_1d > 0.0
+        output[nan_mask] = np.nan
+        if np.any(pos_mask):
+            output[pos_mask] = np.log(sf_1d[pos_mask])
+        return float(output[0]) if is_scalar else output
 
     def ppf(
         self,
@@ -347,26 +402,36 @@ class TruncatedWeibullDistribution:
     ) -> Any:
         array = np.asarray(quantiles, dtype=float)
         is_scalar = array.ndim == 0
-        array_1d = np.clip(np.atleast_1d(array), 0.0, 1.0 - 1e-15)
+        array_1d = np.atleast_1d(array)
         if not self._validate_scalars(shape, threshold, loc, scale):
             return float("nan") if is_scalar else np.full(array_1d.shape, np.nan)
         shape_val = float(shape)
         threshold_val = float(threshold)
         loc_val = float(loc)
         scale_val = float(scale)
+        output = np.full(array_1d.shape, np.nan, dtype=float)
+        zero_mask = array_1d == 0.0
+        one_mask = array_1d == 1.0
+        interior_mask = (array_1d > 0.0) & (array_1d < 1.0)
         if self.direction == "left":
-            standardized_left = max(0.0, (threshold_val - loc_val) / scale_val)
-            output = loc_val + scale_val * np.power(
-                (standardized_left**shape_val) - np.log1p(-array_1d),
-                1.0 / shape_val,
-            )
+            output[zero_mask] = threshold_val
+            output[one_mask] = np.inf
+            if np.any(interior_mask):
+                standardized_left = max(0.0, (threshold_val - loc_val) / scale_val)
+                output[interior_mask] = loc_val + scale_val * np.power(
+                    (standardized_left**shape_val) - np.log1p(-array_1d[interior_mask]),
+                    1.0 / shape_val,
+                )
         else:
-            standardized_right = (threshold_val - loc_val) / scale_val
-            cdf_right = -math.expm1(-(standardized_right**shape_val))
-            output = loc_val + scale_val * np.power(
-                -np.log1p(-array_1d * cdf_right),
-                1.0 / shape_val,
-            )
+            output[zero_mask] = loc_val
+            output[one_mask] = threshold_val
+            if np.any(interior_mask):
+                standardized_right = (threshold_val - loc_val) / scale_val
+                cdf_right = -math.expm1(-(standardized_right**shape_val))
+                output[interior_mask] = loc_val + scale_val * np.power(
+                    -np.log1p(-array_1d[interior_mask] * cdf_right),
+                    1.0 / shape_val,
+                )
         return float(output[0]) if is_scalar else output
 
     def moment(

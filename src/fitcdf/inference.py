@@ -6,6 +6,22 @@ from dataclasses import asdict, dataclass
 
 __all__ = ["estimate_parameters", "evaluate_model_adequacy", "predict_quantiles"]
 
+_FAMILY_ALIASES: dict[str, str] = {
+    "expon": "exponential",
+    "exponential": "exponential",
+    "norm": "normal",
+    "normal": "normal",
+    "lognorm": "lognormal",
+    "lognormal": "lognormal",
+}
+
+
+def _canonical_family_name(family: str) -> str:
+    resolved = _FAMILY_ALIASES.get(family)
+    if resolved is None:
+        raise ValueError("Unsupported distribution family.")
+    return resolved
+
 
 @dataclass(frozen=True)
 class InferenceResult:
@@ -31,21 +47,24 @@ def estimate_parameters(
     observations: list[float], family: str, criterion: str = "likelihood"
 ) -> InferenceResult:
     validate_observations(observations)
+    canonical_family = _canonical_family_name(family)
     sample_mean = statistics.fmean(observations)
-    if family in {"exponential", "lognormal"} and min(observations) <= 0:
+    if canonical_family in {"exponential", "lognormal"} and min(observations) <= 0:
         raise ValueError("This family requires strictly positive observations.")
     if criterion not in {"likelihood", "moments"}:
         raise ValueError("Only likelihood and moments are implemented in this release.")
-    if family == "exponential":
+    if canonical_family == "exponential":
         parameters = {"rate": 1 / sample_mean}
         log_likelihood = len(observations) * math.log(parameters["rate"]) - math.fsum(
             value * parameters["rate"] for value in observations
         )
-    elif family in {"normal", "lognormal"}:
+    else:
         transformed = (
-            [math.log(value) for value in observations] if family == "lognormal" else observations
+            [math.log(value) for value in observations]
+            if canonical_family == "lognormal"
+            else observations
         )
-        if family == "lognormal" and criterion == "moments":
+        if canonical_family == "lognormal" and criterion == "moments":
             log_variance = math.log1p(statistics.pvariance(observations) / sample_mean**2)
             location = math.log(sample_mean) - log_variance / 2
             scale = math.sqrt(log_variance)
@@ -59,15 +78,13 @@ def estimate_parameters(
             -math.log(scale) - math.log(2 * math.pi) / 2 - ((value - location) / scale) ** 2 / 2
             for value in transformed
         )
-        if family == "lognormal":
+        if canonical_family == "lognormal":
             log_likelihood -= math.fsum(transformed)
-    else:
-        raise ValueError("Unsupported distribution family.")
     if not math.isfinite(log_likelihood):
         raise ValueError("Numerical range exceeded; rescale observations explicitly.")
     parameter_count = len(parameters)
     return InferenceResult(
-        family,
+        canonical_family,
         criterion,
         parameters,
         len(observations),
@@ -80,14 +97,15 @@ def estimate_parameters(
 def evaluate_model_adequacy(observations: list[float], model: InferenceResult) -> dict:
     ordered_observations = sorted(observations)
     sample_size = len(observations)
-    if model.family == "exponential":
+    canonical_family = _canonical_family_name(model.family)
+    if canonical_family == "exponential":
         probabilities = [
             -math.expm1(-model.parameters["rate"] * value) for value in ordered_observations
         ]
     else:
         gaussian = statistics.NormalDist(model.parameters["location"], model.parameters["scale"])
         probabilities = [
-            gaussian.cdf(math.log(value) if model.family == "lognormal" else value)
+            gaussian.cdf(math.log(value) if canonical_family == "lognormal" else value)
             for value in ordered_observations
         ]
     distance = max(
@@ -104,15 +122,16 @@ def evaluate_model_adequacy(observations: list[float], model: InferenceResult) -
 def predict_quantiles(model: InferenceResult, probabilities: list[float]) -> dict[str, float]:
     if not all(0 < probability < 1 for probability in probabilities):
         raise ValueError("Quantile probabilities must lie strictly between zero and one.")
+    canonical_family = _canonical_family_name(model.family)
     predictions = {}
     for probability in probabilities:
-        if model.family == "exponential":
+        if canonical_family == "exponential":
             prediction = -math.log1p(-probability) / model.parameters["rate"]
         else:
             prediction = statistics.NormalDist(
                 **{"mu": model.parameters["location"], "sigma": model.parameters["scale"]}
             ).inv_cdf(probability)
-            if model.family == "lognormal":
+            if canonical_family == "lognormal":
                 prediction = math.exp(prediction)
         predictions[str(probability)] = prediction
     return predictions

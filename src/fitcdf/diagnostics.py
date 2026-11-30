@@ -233,9 +233,20 @@ def _compute_chi_square(
 
     merged_observed = np.asarray(observed_list, dtype=float)
     merged_expected = np.asarray(expected_list, dtype=float)
-    statistic = float(np.sum(np.square(merged_observed - merged_expected) / merged_expected))
     bin_count = int(merged_expected.size)
     degrees_of_freedom = bin_count - 1 - int(free_parameter_count)
+    if degrees_of_freedom < 1:
+        return {
+            "statistic": None,
+            "p_value": None,
+            "degrees_of_freedom": degrees_of_freedom,
+            "bins": bin_count,
+            "reason": (
+                "Insufficient bins after merging to obtain positive degrees of freedom "
+                "(bins - 1 - free_parameter_count < 1)."
+            ),
+        }
+    statistic = float(np.sum(np.square(merged_observed - merged_expected) / merged_expected))
     return {
         **_finite_metric(
             statistic,
