@@ -13,9 +13,12 @@ artifacts to ``./fit_results_normal_demo/``, and removes the temporary CSV on ex
 
 Examples:
     python examples/use_library.py
+    python examples/use_library.py --metrics ks
+    python examples/use_library.py --metrics aic ks ad
+    python examples/use_library.py --metrics all
     python examples/use_library.py --input my_data/sales.csv --column amount
     python examples/use_library.py --input my_data --file sales.csv \\
-        --column amount --results my_outputs --families lognorm gamma norm
+        --column amount --results my_outputs --families lognorm gamma norm --metrics all
 """
 
 from __future__ import annotations
@@ -39,6 +42,20 @@ from fitcdf import (
 DEMO_DATASET_FILENAME = "normal_demo.csv"
 DEFAULT_COLUMN_NAME = "value"
 DEFAULT_FAMILIES = ("lognorm", "gamma", "norm")
+DEFAULT_METRICS = ("aic",)
+METRIC_CHOICES = ("all", "aic", "aicc", "bic", "ks", "cvm", "ad", "chi_square")
+METRIC_DISPLAY_NAMES: dict[str, str] = {
+    "aic": "AIC",
+    "aicc": "AICc",
+    "bic": "BIC",
+    "ks": "KS",
+    "cvm": "CvM",
+    "ad": "AD",
+    "chi_square": "Chi-Square",
+    "objective": "Objective",
+    "distance": "Distance",
+    "consensus": "Consensus Mean Rank",
+}
 DEMO_SAMPLE_SIZE = 300
 DEMO_NORMAL_LOC = 10.0
 DEMO_NORMAL_SCALE = 2.5
@@ -88,13 +105,32 @@ def format_parameters(parameters: dict[str, Any] | None) -> str:
     return ", ".join(formatted_pairs)
 
 
+def resolve_selected_metrics(raw_metrics: str | Sequence[str] | None) -> str | list[str]:
+    """Normalize CLI --metrics values into a fitcdf metrics argument."""
+    if raw_metrics is None:
+        return list(DEFAULT_METRICS)
+    if isinstance(raw_metrics, str):
+        return raw_metrics
+    metric_list = [str(item) for item in raw_metrics]
+    if "all" in metric_list:
+        return "all"
+    return metric_list
+
+
+def extract_primary_group(comparison: dict[str, Any]) -> dict[str, Any] | None:
+    """Return the first ranking group with at least one eligible fit."""
+    for ranking_group in comparison.get("rankings", []):
+        if ranking_group.get("fits"):
+            return ranking_group
+    return None
+
+
 def extract_ranking_winner(comparison: dict[str, Any]) -> dict[str, Any] | None:
     """Return the rank-1 eligible fit from the first non-empty ranking group."""
-    for ranking_group in comparison.get("rankings", []):
-        group_fits = ranking_group.get("fits", [])
-        if group_fits:
-            return group_fits[0]
-    return None
+    primary_group = extract_primary_group(comparison)
+    if primary_group is None:
+        return None
+    return primary_group["fits"][0]
 
 
 def print_catalog_summary() -> dict[str, Any]:
@@ -112,19 +148,70 @@ def print_catalog_summary() -> dict[str, Any]:
 
 
 def print_comparison_summary(title: str, comparison: dict[str, Any]) -> None:
-    """Print the winning model, AIC, Kolmogorov-Smirnov distance, and parameters."""
+    """Print the active criterion, rank-1 model, coverage, and per-metric winners."""
     print(f"\n=== {title} ===")
-    winner = extract_ranking_winner(comparison)
-    if winner is None:
+    primary_group = extract_primary_group(comparison)
+    if primary_group is None:
         print("No eligible fit found for the requested families.")
         return
 
-    ks_statistic = winner.get("diagnostics", {}).get("ks", {}).get("statistic")
+    winner = primary_group["fits"][0]
+    criterion = str(primary_group.get("criterion", "aic"))
+    criterion_label = METRIC_DISPLAY_NAMES.get(criterion, criterion.upper())
+    primary_score = winner.get("score", winner.get(criterion))
+    ks_statistic = (winner.get("diagnostics") or {}).get("ks", {}).get("statistic")
     display_name = winner.get("name", winner["family"])
+
+    print(f"Criterion   : {criterion_label}")
     print(f"Rank-1 model: {winner['family']} ({display_name})")
-    print(f"  AIC       : {format_metric(winner.get('aic'))}")
-    print(f"  KS        : {format_metric(ks_statistic)}")
+    if criterion == "consensus":
+        eval_count = winner.get("evaluated_metric_count")
+        exp_count = winner.get("expected_metric_count")
+        first_wins = winner.get("first_place_count")
+        missing_metrics = list(winner.get("missing_metrics") or [])
+        missing_suffix = f" (missing: {', '.join(missing_metrics)})" if missing_metrics else ""
+        print(f"  Mean Rank : {format_metric(primary_score)}")
+        print(
+            f"  Coverage  : {eval_count}/{exp_count}{missing_suffix} | 1st-place wins: {first_wins}"
+        )
+        metric_ranks = winner.get("metric_ranks") or {}
+        if metric_ranks:
+            ranks_summary = ", ".join(
+                f"{METRIC_DISPLAY_NAMES.get(metric_key, metric_key.upper())}=#{rank_pos}"
+                for metric_key, rank_pos in metric_ranks.items()
+            )
+            print(f"  Ranks     : {ranks_summary}")
+    else:
+        print(f"  {criterion_label:<10}: {format_metric(primary_score)}")
+    if criterion != "aic":
+        print(f"  AIC       : {format_metric(winner.get('aic'))}")
+    if criterion != "ks":
+        print(f"  KS        : {format_metric(ks_statistic)}")
     print(f"  Parameters: {format_parameters(winner.get('parameters'))}")
+
+    metric_rankings = primary_group.get("metric_rankings") or {}
+    evaluated_metrics = list(primary_group.get("evaluated_metrics") or list(metric_rankings.keys()))
+    if len(metric_rankings) > 1 or criterion == "consensus":
+        winner_tokens: list[str] = []
+        for metric_name in evaluated_metrics:
+            ranked_fits = metric_rankings.get(metric_name) or []
+            metric_label = METRIC_DISPLAY_NAMES.get(metric_name, metric_name.upper())
+            if ranked_fits:
+                top_fit = ranked_fits[0]
+                top_score = top_fit.get("score", top_fit.get(metric_name))
+                winner_tokens.append(
+                    f"{metric_label}={top_fit['family']} ({format_metric(top_score)})"
+                )
+        if winner_tokens:
+            print(f"  Per-metric Rank-1: {' | '.join(winner_tokens)}")
+
+    unavailable_metrics = primary_group.get("unavailable_metrics") or []
+    if unavailable_metrics:
+        unavailable_summary = "; ".join(
+            f"{item['metric']} ({item['reason']})" if isinstance(item, dict) else str(item)
+            for item in unavailable_metrics
+        )
+        print(f"  Unavailable metrics: {unavailable_summary}")
 
 
 def print_analysis_artifacts(report: dict[str, Any], column_name: str) -> None:
@@ -152,8 +239,10 @@ def run_default_directory_usage(
     column_name: str,
     file_name: str | None,
     families: Sequence[str],
+    metrics: str | Sequence[str] = DEFAULT_METRICS,
 ) -> dict[str, Any]:
     """Usage 1: analyze a CSV or folder without results_dir (./fit_results_<dataset_name>)."""
+    selected_metrics = resolve_selected_metrics(metrics)
     report = analyze_dataset(
         input_path,
         file_name=file_name,
@@ -161,7 +250,7 @@ def run_default_directory_usage(
         families=list(families),
         data_type="continuous",
         method="mle",
-        criterion="aic",
+        metrics=selected_metrics,
         seed=DEMO_SEED,
         timeout=30,
         workers=1,
@@ -187,8 +276,10 @@ def run_explicit_directory_usage(
     file_name: str | None,
     results_dir: Path,
     families: Sequence[str],
+    metrics: str | Sequence[str] = DEFAULT_METRICS,
 ) -> dict[str, Any]:
     """Usage 2: analyze a CSV or folder writing into a user-specified results_dir."""
+    selected_metrics = resolve_selected_metrics(metrics)
     report = analyze_dataset(
         input_path,
         file_name=file_name,
@@ -197,7 +288,7 @@ def run_explicit_directory_usage(
         families=list(families),
         data_type="continuous",
         method="mle",
-        criterion="aic",
+        metrics=selected_metrics,
         seed=DEMO_SEED,
         timeout=30,
         workers=1,
@@ -221,14 +312,16 @@ def run_in_memory_and_plotting_usage(
     observations: Sequence[float],
     families: Sequence[str],
     plot_results_dir: Path | None = None,
+    metrics: str | Sequence[str] = DEFAULT_METRICS,
 ) -> dict[str, Any]:
     """Usage 3: compare in-memory observations and generate selective comparison plots."""
+    selected_metrics = resolve_selected_metrics(metrics)
     comparison = compare_distributions(
         observations,
         families=list(families),
         data_type="continuous",
         method="mle",
-        criterion="aic",
+        metrics=selected_metrics,
         seed=DEMO_SEED,
         timeout=30,
         workers=1,
@@ -304,12 +397,24 @@ def build_argument_parser() -> argparse.ArgumentParser:
         default=list(DEFAULT_FAMILIES),
         help="Candidate distribution family identifiers (default: lognorm gamma norm).",
     )
+    parser.add_argument(
+        "--metrics",
+        nargs="+",
+        choices=list(METRIC_CHOICES),
+        default=list(DEFAULT_METRICS),
+        help=(
+            "Goodness-of-fit metric(s) for ranking: one or more of "
+            "aic, aicc, bic, ks, cvm, ad, chi_square, or 'all' for "
+            "rank-based consensus (default: aic)."
+        ),
+    )
     return parser
 
 
 def main(arguments: Sequence[str] | None = None) -> None:
     """Execute the catalog snapshot and the three library usage workflows."""
     options = build_argument_parser().parse_args(arguments)
+    selected_metrics = resolve_selected_metrics(options.metrics)
     demo_observations = generate_documented_normal_sample()
 
     print_catalog_summary()
@@ -330,6 +435,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
                 column_name=options.column,
                 file_name=None,
                 families=options.families,
+                metrics=selected_metrics,
             )
             run_explicit_directory_usage(
                 input_path=demo_csv_path,
@@ -337,6 +443,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
                 file_name=None,
                 results_dir=options.results,
                 families=options.families,
+                metrics=selected_metrics,
             )
     else:
         run_default_directory_usage(
@@ -344,6 +451,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
             column_name=options.column,
             file_name=options.file,
             families=options.families,
+            metrics=selected_metrics,
         )
         run_explicit_directory_usage(
             input_path=options.input,
@@ -351,12 +459,14 @@ def main(arguments: Sequence[str] | None = None) -> None:
             file_name=options.file,
             results_dir=options.results,
             families=options.families,
+            metrics=selected_metrics,
         )
 
     run_in_memory_and_plotting_usage(
         observations=demo_observations,
         families=options.families,
         plot_results_dir=options.results,
+        metrics=selected_metrics,
     )
 
 

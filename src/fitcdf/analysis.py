@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +16,7 @@ from fitcdf.data import (
     summarize_observations,
 )
 from fitcdf.model_selection import normalize_policy
+from fitcdf.ranking import normalize_metrics
 
 __all__ = ["analyze_dataset"]
 
@@ -30,6 +31,7 @@ def analyze_dataset(
     file_name: str | None = None,
     results_dir: str | Path | None = None,
     save_artifacts: bool = True,
+    metrics: str | Sequence[str] | None = None,
     progress: Callable[[str], None] | None = None,
     attempt_progress: Callable[[int, int, dict[str, Any]], None] | None = None,
     stage_progress: Callable[[str, str], None] | None = None,
@@ -39,11 +41,23 @@ def analyze_dataset(
     audit_metadata: dict[str, Any] | None = None,
     **comparison_options: Any,
 ) -> dict[str, Any]:
-    """Analyze selected columns of a tabular CSV dataset independently."""
+    """Analyze selected columns of a tabular CSV dataset independently.
+
+    Parameters
+    ----------
+    metrics:
+        Optional goodness-of-fit metric selector forwarded to
+        :func:`fitcdf.comparison.compare_distributions`. Accepts a single
+        selectable metric name (``"aic"``, ``"aicc"``, ``"bic"``, ``"ks"``,
+        ``"cvm"``, ``"ad"``, ``"chi_square"``), ``"all"``, or a non-empty
+        sequence of metric names. When ``None``, preserves backward-compatible
+        ``criterion`` behavior (default ``"aic"``).
+    """
     normalize_policy(
         comparison_options.get("alternative_tolerances"),
         comparison_options.get("alternative_ks_tolerance", 0.01),
     )
+    normalize_metrics(metrics, criterion=comparison_options.get("criterion", "aic"))
     if columns is None or isinstance(columns, str):
         raise ValueError(
             "Explicitly provide 'columns' as a non-empty collection of column names, not a string."
@@ -127,6 +141,7 @@ def analyze_dataset(
             try:
                 comparison_result = compare_distributions(
                     values,
+                    metrics=metrics,
                     progress=attempt_progress,
                     substage_progress=substage_progress,
                     execution_context={

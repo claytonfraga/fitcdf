@@ -22,16 +22,18 @@ from fitcdf.inference import (
     predict_quantiles,
 )
 from fitcdf.plotting import plot_distributions
+from fitcdf.ranking import SELECTABLE_METRICS
 from fitcdf.uncertainty import resample_parameter_uncertainty
 
 if TYPE_CHECKING:
     from fitcdf.analysis import analyze_dataset
     from fitcdf.comparison import compare_distributions
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "__version__",
+    "SELECTABLE_METRICS",
     "analyze_dataset",
     "compare_distributions",
     "plot_distributions",

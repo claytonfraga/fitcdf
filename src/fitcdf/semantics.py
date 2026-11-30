@@ -497,6 +497,14 @@ METRIC_MEANINGS: dict[str, dict[str, str]] = {
         ),
         "direction": "lower",
     },
+    "consensus": {
+        "label": "Consensus Mean Rank",
+        "meaning": (
+            "Average rank position across all evaluated goodness-of-fit metrics "
+            "(lower is better; dimensionless rank aggregation without summing raw scales)."
+        ),
+        "direction": "lower",
+    },
     "evaluations": {
         "label": "Objective evaluations",
         "meaning": (
@@ -568,6 +576,7 @@ def describe_model_metrics(
         "bic": attempt.get("bic"),
         "delta": ranked.get("delta", attempt.get("delta")),
         "akaike_weight": ranked.get("akaike_weight", attempt.get("akaike_weight")),
+        "consensus": ranked.get("consensus", ranked.get("mean_rank", attempt.get("consensus"))),
         "evaluations": attempt.get("evaluations"),
         "duration_seconds": attempt.get("duration_seconds"),
     }

@@ -61,6 +61,19 @@ METHOD_LABELS: dict[str, str] = {
     "spacings": "Maximum Product of Spacings",
 }
 
+METRIC_LABELS: dict[str, str] = {
+    "aic": "AIC",
+    "aicc": "AICc",
+    "bic": "BIC",
+    "ks": "KS",
+    "cvm": "CvM",
+    "ad": "AD",
+    "chi_square": "Chi-Square",
+    "objective": "Objective",
+    "distance": "Distance",
+    "consensus": "Consensus Mean Rank",
+}
+
 CSV_COLUMNS: tuple[str, ...] = (
     "rank",
     "distribution_name",
@@ -86,6 +99,10 @@ CSV_COLUMNS: tuple[str, ...] = (
     "duration_seconds",
     "parameters",
     "reason",
+    "evaluated_metrics",
+    "missing_metrics",
+    "mean_rank",
+    "first_place_count",
 )
 
 
@@ -509,6 +526,24 @@ def mark_ks_distance(
     )
 
 
+def _resolve_fit_score(fit: dict[str, Any], criterion: str) -> float | None:
+    """Resolve the active ranking score for a single metric or rank-based consensus."""
+    raw_score = fit.get("score")
+    if raw_score is None:
+        raw_score = fit.get("mean_rank") if criterion == "consensus" else fit.get(criterion)
+    if raw_score is None and criterion in {"ks", "cvm", "ad", "chi_square"}:
+        diagnostics = fit.get("diagnostics") or {}
+        if criterion == "chi_square":
+            raw_score = _extract_diagnostic_stat(diagnostics, "chi_square", "chi2")
+        else:
+            raw_score = _extract_diagnostic_stat(diagnostics, criterion)
+    if isinstance(raw_score, (int, float)) and not isinstance(raw_score, bool):
+        numeric = float(raw_score)
+        if math.isfinite(numeric):
+            return numeric
+    return None
+
+
 def _model_legend_label(
     position: int,
     fit: dict[str, Any],
@@ -516,14 +551,36 @@ def _model_legend_label(
     best_score: float | None,
     group_method: str,
 ) -> str:
-    score = fit.get("score", fit.get(criterion))
-    if isinstance(score, (int, float)) and isinstance(best_score, (int, float)):
-        delta_text = f", Δ{criterion.upper()}={score - best_score:.2f}"
+    method_name = fit.get("method", group_method)
+    score = _resolve_fit_score(fit, criterion)
+    if criterion == "consensus":
+        evaluated_count = fit.get("evaluated_metric_count")
+        expected_count = fit.get("expected_metric_count")
+        coverage_text = (
+            f" ({evaluated_count}/{expected_count})"
+            if isinstance(evaluated_count, int) and isinstance(expected_count, int)
+            else ""
+        )
+        if score is not None:
+            return (
+                f"#{position} {fit['family']} ({method_name}, mean rank={score:.2f}{coverage_text})"
+            )
+        return f"#{position} {fit['family']} ({method_name}{coverage_text})"
+
+    if score is not None and best_score is not None:
+        delta_value = score - best_score
+        delta_formatted = (
+            f"{delta_value:.4f}" if criterion in {"ks", "cvm", "ad"} else f"{delta_value:.2f}"
+        )
+        delta_text = f", Δ{criterion.upper()}={delta_formatted}"
     else:
         delta_text = ""
-    weight = fit.get("akaike_weight")
-    weight_text = f", w={100.0 * weight:.1f}%" if isinstance(weight, (int, float)) else ""
-    method_name = fit.get("method", group_method)
+    weight = fit.get("akaike_weight") if criterion == "aic" else None
+    weight_text = (
+        f", w={100.0 * weight:.1f}%"
+        if isinstance(weight, (int, float)) and not isinstance(weight, bool)
+        else ""
+    )
     return f"#{position} {fit['family']} ({method_name}{delta_text}{weight_text})"
 
 
@@ -769,7 +826,7 @@ def generate_plots(
     for group in rankings:
         top_fits = group.get("fits", [])[:5]
         criterion = group.get("criterion", "aic")
-        best_score = top_fits[0].get("score", top_fits[0].get(criterion)) if top_fits else None
+        best_score = _resolve_fit_score(top_fits[0], criterion) if top_fits else None
         group_method = group.get("method", "mle")
         group_type = group.get("data_type", "continuous")
         for position, fit in enumerate(top_fits, start=1):
@@ -918,31 +975,58 @@ def generate_plots(
         group_method = group["method"]
         group_type = group["data_type"]
         labels = [f"#{rank_idx} {fit['family']}" for rank_idx, fit in enumerate(top_fits, start=1)]
-        scores = [float(fit.get("score", fit[criterion])) for fit in top_fits]
+        scores = [
+            resolved if (resolved := _resolve_fit_score(fit, criterion)) is not None else 0.0
+            for fit in top_fits
+        ]
         bar_colors = [
             MODEL_PALETTE[color_idx % len(MODEL_PALETTE)] for color_idx in range(len(top_fits))
         ]
         bars = left_axis.barh(labels, scores, color=bar_colors, alpha=0.85, height=0.55, zorder=3)
         left_axis.invert_yaxis()
+        score_axis_label = (
+            "Score (CONSENSUS MEAN RANK) — lower is better"
+            if criterion == "consensus"
+            else f"Score ({criterion.upper()}) — lower is better"
+        )
         style_axis(
             left_axis,
             f"Ranking ({group_method} / {group_type})",
-            f"Score ({criterion.upper()}) — lower is better",
+            score_axis_label,
             "",
         )
         min_score = min(scores)
-        score_span = max(max(scores) - min_score, abs(min_score) * 0.05, 1.0)
-        left_axis.set_xlim(min(0.0, min_score), max(scores) + score_span * 0.35)
+        max_score = max(scores)
+        span_floor = (
+            0.5
+            if criterion == "consensus"
+            else (1.0 if criterion in {"aic", "aicc", "bic", "chi_square"} else 1e-3)
+        )
+        score_span = max(max_score - min_score, abs(min_score) * 0.05, span_floor)
+        padding_ratio = 0.55 if criterion == "consensus" else 0.35
+        left_axis.set_xlim(min(0.0, min_score), max_score + score_span * padding_ratio)
         for bar_patch, fit, score_value in zip(bars, top_fits, scores, strict=False):
             delta_value = score_value - min_score
-            weight = fit.get("akaike_weight")
-            weight_suffix = (
-                f" | w={100.0 * weight:.1f}%" if isinstance(weight, (int, float)) else ""
-            )
+            if criterion == "consensus":
+                evaluated_count = fit.get("evaluated_metric_count", 0)
+                expected_count = fit.get("expected_metric_count", 0)
+                first_wins = fit.get("first_place_count", 0)
+                bar_annotation = (
+                    f"{score_value:.2f} (Δ={delta_value:.2g}, "
+                    f"cov={evaluated_count}/{expected_count}, 1st={first_wins})"
+                )
+            else:
+                weight = fit.get("akaike_weight") if criterion == "aic" else None
+                weight_suffix = (
+                    f" | w={100.0 * weight:.1f}%"
+                    if isinstance(weight, (int, float)) and not isinstance(weight, bool)
+                    else ""
+                )
+                bar_annotation = f"{score_value:.4g} (Δ={delta_value:.2g}{weight_suffix})"
             left_axis.text(
                 score_value + score_span * 0.02,
                 bar_patch.get_y() + bar_patch.get_height() / 2.0,
-                f"{score_value:.4g} (Δ={delta_value:.2g}{weight_suffix})",
+                bar_annotation,
                 va="center",
                 fontsize=8,
                 color=INK_COLOR,
@@ -1069,7 +1153,11 @@ def generate_plots(
     boxplot_axis.set_xticklabels(["Quartiles"])
 
     for density_axis in axis_by_type.values():
-        density_axis.legend(fontsize=7.5, frameon=True, facecolor="#FFFFFF", edgecolor=GRID_COLOR)
+        handles, _labels = density_axis.get_legend_handles_labels()
+        if handles:
+            density_axis.legend(
+                fontsize=7.5, frameon=True, facecolor="#FFFFFF", edgecolor=GRID_COLOR
+            )
     for legend_axis in (
         cdf_axis,
         qq_axis,
@@ -1078,7 +1166,11 @@ def generate_plots(
         pp_residual_axis,
         survival_axis,
     ):
-        legend_axis.legend(fontsize=7.5, frameon=True, facecolor="#FFFFFF", edgecolor=GRID_COLOR)
+        handles, _labels = legend_axis.get_legend_handles_labels()
+        if handles:
+            legend_axis.legend(
+                fontsize=7.5, frameon=True, facecolor="#FFFFFF", edgecolor=GRID_COLOR
+            )
 
     figure_map = {
         "density": density_figure,
@@ -1171,13 +1263,15 @@ def generate_results_csv(comparison: dict[str, Any]) -> str:
 
         criterion_name = group.get("criterion", default_criterion) if group else default_criterion
         score_value = (
-            fit.get("score", fit.get(criterion_name))
+            _resolve_fit_score(fit, str(criterion_name))
             if fit is not None
             else attempt.get("criterion_value")
         )
         rank_value = fit.get("rank") if fit is not None else ""
         delta_value = fit.get("delta") if fit is not None else ""
-        akaike_weight = fit.get("akaike_weight") if fit is not None else ""
+        akaike_weight = (
+            fit.get("akaike_weight") if fit is not None and criterion_name == "aic" else ""
+        )
 
         ks_value = (
             ks_fields["d_ks"]
@@ -1200,6 +1294,26 @@ def generate_results_csv(comparison: dict[str, Any]) -> str:
             )
         else:
             parameters_text = ""
+
+        if criterion_name == "consensus" and fit is not None:
+            eval_count = fit.get("evaluated_metric_count")
+            exp_count = fit.get("expected_metric_count")
+            evaluated_metrics_cell: Any = (
+                f"{eval_count}/{exp_count}"
+                if eval_count is not None and exp_count is not None
+                else ""
+            )
+            missing_list = fit.get("missing_metrics") or []
+            missing_metrics_cell = ",".join(str(item) for item in missing_list)
+            mean_rank_cell = fit.get("mean_rank") if fit.get("mean_rank") is not None else ""
+            first_place_cell = (
+                fit.get("first_place_count") if fit.get("first_place_count") is not None else ""
+            )
+        else:
+            evaluated_metrics_cell = ""
+            missing_metrics_cell = ""
+            mean_rank_cell = ""
+            first_place_cell = ""
 
         row = [
             rank_value if rank_value is not None else "",
@@ -1226,6 +1340,10 @@ def generate_results_csv(comparison: dict[str, Any]) -> str:
             attempt.get("duration_seconds") if attempt.get("duration_seconds") is not None else "",
             parameters_text,
             attempt.get("reason") or "",
+            evaluated_metrics_cell,
+            missing_metrics_cell,
+            mean_rank_cell,
+            first_place_cell,
         ]
         writer.writerow(row)
 
@@ -1244,6 +1362,7 @@ def _extract_configuration(comparison: dict[str, Any]) -> dict[str, Any]:
         "method",
         "methods",
         "criterion",
+        "metrics",
         "seed",
         "budget",
         "workers",
@@ -1414,52 +1533,203 @@ def write_report(
                 ]
                 lines.extend([selection_markdown(group, selection, group_artifacts), ""])
 
-            lines.extend(
-                [
-                    f"### {method_display} / {group_type} — {criterion.upper()}",
-                    "",
-                    "| Rank | Family | Score | Delta | Akaike Weight | Log-Likelihood | k | "
-                    "KS | CvM | AD | Chi-Square |",
-                    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
-                ]
-            )
             fits = group.get("fits", [])
-            for position, fit in enumerate(fits, start=1):
-                attempt = attempt_lookup.get(
-                    (fit["family"], fit.get("method", group_method), group_type), fit
+            metric_rankings = group.get("metric_rankings") or {}
+            evaluated_metrics = list(
+                group.get("evaluated_metrics")
+                or (list(metric_rankings.keys()) if isinstance(metric_rankings, dict) else [])
+            )
+            selected_metrics = list(group.get("selected_metrics") or [])
+
+            if criterion == "consensus":
+                consensus_headers = [
+                    "Rank",
+                    "Family",
+                    "Coverage",
+                    "Mean Rank",
+                    "Rank Sum",
+                    "1st-Place Wins",
+                    *[
+                        f"{METRIC_LABELS.get(metric_name, metric_name.upper())} Rank"
+                        for metric_name in evaluated_metrics
+                    ],
+                ]
+                lines.extend(
+                    [
+                        f"### {method_display} / {group_type} — Rank-Based Consensus Ranking",
+                        "",
+                        "Rank-based consensus aggregates ordinal positions across evaluated "
+                        "metrics without summing or normalizing raw values from distinct "
+                        "statistical scales. Complete-coverage models rank ahead of "
+                        "partial-coverage models, and missing metrics are listed explicitly.",
+                        "",
+                        "| " + " | ".join(consensus_headers) + " |",
+                        "|" + " --- |" * len(consensus_headers),
+                    ]
                 )
-                diagnostics = attempt.get("diagnostics") or {}
-                score_value = fit.get("score", fit.get(criterion))
-                param_count = fit.get(
-                    "free_parameter_count",
-                    fit.get("parameter_count", attempt.get("free_parameter_count")),
+                for position, fit in enumerate(fits, start=1):
+                    eval_count = fit.get("evaluated_metric_count")
+                    exp_count = fit.get("expected_metric_count")
+                    missing_metrics = list(fit.get("missing_metrics") or [])
+                    if eval_count is not None and exp_count is not None:
+                        coverage_cell = f"{eval_count}/{exp_count}"
+                        if missing_metrics:
+                            coverage_cell = (
+                                f"{coverage_cell} (missing: "
+                                f"{', '.join(str(item) for item in missing_metrics)})"
+                            )
+                    else:
+                        coverage_cell = "N/A"
+                    metric_ranks = fit.get("metric_ranks") or {}
+                    per_metric_cells = [
+                        f"#{metric_ranks[metric_name]}" if metric_name in metric_ranks else "—"
+                        for metric_name in evaluated_metrics
+                    ]
+                    consensus_cells = [
+                        format_cell(fit.get("rank", position)),
+                        format_cell(fit["family"]),
+                        format_cell(coverage_cell),
+                        format_cell(fit.get("mean_rank", _resolve_fit_score(fit, criterion))),
+                        format_cell(fit.get("rank_sum")),
+                        format_cell(fit.get("first_place_count")),
+                        *per_metric_cells,
+                    ]
+                    lines.append("| " + " | ".join(consensus_cells) + " |")
+                if not fits:
+                    empty_cells = ["—", "No eligible model"] + ["—"] * (len(consensus_headers) - 2)
+                    lines.append("| " + " | ".join(empty_cells) + " |")
+                lines.append("")
+            else:
+                lines.extend(
+                    [
+                        f"### {method_display} / {group_type} — {criterion.upper()}",
+                        "",
+                        "| Rank | Family | Score | Delta | Akaike Weight | Log-Likelihood | k | "
+                        "KS | CvM | AD | Chi-Square |",
+                        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+                    ]
                 )
-                lines.append(
-                    "| "
-                    + " | ".join(
-                        format_cell(cell_val)
-                        for cell_val in (
-                            fit.get("rank", position),
-                            fit["family"],
-                            score_value,
-                            fit.get("delta"),
-                            fit.get("akaike_weight"),
-                            fit.get("log_likelihood", attempt.get("log_likelihood")),
-                            param_count,
-                            fit.get("ks", _extract_diagnostic_stat(diagnostics, "ks")),
-                            fit.get("cvm", _extract_diagnostic_stat(diagnostics, "cvm")),
-                            fit.get("ad", _extract_diagnostic_stat(diagnostics, "ad")),
-                            fit.get(
-                                "chi2",
-                                _extract_diagnostic_stat(diagnostics, "chi2", "chi_square"),
-                            ),
-                        )
+                for position, fit in enumerate(fits, start=1):
+                    attempt = attempt_lookup.get(
+                        (fit["family"], fit.get("method", group_method), group_type), fit
                     )
-                    + " |"
+                    diagnostics = attempt.get("diagnostics") or {}
+                    score_value = _resolve_fit_score(fit, criterion)
+                    param_count = fit.get(
+                        "free_parameter_count",
+                        fit.get("parameter_count", attempt.get("free_parameter_count")),
+                    )
+                    akaike_cell = fit.get("akaike_weight") if criterion == "aic" else None
+                    lines.append(
+                        "| "
+                        + " | ".join(
+                            format_cell(cell_val)
+                            for cell_val in (
+                                fit.get("rank", position),
+                                fit["family"],
+                                score_value,
+                                fit.get("delta"),
+                                akaike_cell,
+                                fit.get("log_likelihood", attempt.get("log_likelihood")),
+                                param_count,
+                                fit.get("ks", _extract_diagnostic_stat(diagnostics, "ks")),
+                                fit.get("cvm", _extract_diagnostic_stat(diagnostics, "cvm")),
+                                fit.get("ad", _extract_diagnostic_stat(diagnostics, "ad")),
+                                fit.get(
+                                    "chi2",
+                                    _extract_diagnostic_stat(diagnostics, "chi2", "chi_square"),
+                                ),
+                            )
+                        )
+                        + " |"
+                    )
+                if not fits:
+                    lines.append("| — | No eligible model | — | — | — | — | — | — | — | — | — |")
+                lines.append("")
+
+            show_per_metric = (
+                isinstance(metric_rankings, dict)
+                and bool(evaluated_metrics)
+                and (
+                    len(metric_rankings) > 1
+                    or len(selected_metrics) > 1
+                    or criterion == "consensus"
                 )
-            if not fits:
-                lines.append("| — | No eligible model | — | — | — | — | — | — | — | — | — |")
-            lines.append("")
+            )
+            if show_per_metric:
+                lines.extend(["#### Per-Metric Rankings", ""])
+                for metric_name in evaluated_metrics:
+                    metric_fits = metric_rankings.get(metric_name) or []
+                    metric_label = METRIC_LABELS.get(metric_name, metric_name.upper())
+                    lines.append(f"##### {metric_label} (`{metric_name}`)")
+                    lines.append("")
+                    if metric_name == "aic":
+                        lines.extend(
+                            [
+                                "| Rank | Family | AIC | Delta | Akaike Weight | k |",
+                                "| --- | --- | --- | --- | --- | --- |",
+                            ]
+                        )
+                    else:
+                        lines.extend(
+                            [
+                                f"| Rank | Family | {metric_label} | Delta | k |",
+                                "| --- | --- | --- | --- | --- |",
+                            ]
+                        )
+                    for metric_pos, metric_fit in enumerate(metric_fits, start=1):
+                        attempt = attempt_lookup.get(
+                            (
+                                metric_fit["family"],
+                                metric_fit.get("method", group_method),
+                                group_type,
+                            ),
+                            metric_fit,
+                        )
+                        metric_score = _resolve_fit_score(metric_fit, metric_name)
+                        param_count = metric_fit.get(
+                            "free_parameter_count",
+                            metric_fit.get("parameter_count", attempt.get("free_parameter_count")),
+                        )
+                        if metric_name == "aic":
+                            row_values: tuple[Any, ...] = (
+                                metric_fit.get("rank", metric_pos),
+                                metric_fit["family"],
+                                metric_score,
+                                metric_fit.get("delta"),
+                                metric_fit.get("akaike_weight"),
+                                param_count,
+                            )
+                        else:
+                            row_values = (
+                                metric_fit.get("rank", metric_pos),
+                                metric_fit["family"],
+                                metric_score,
+                                metric_fit.get("delta"),
+                                param_count,
+                            )
+                        lines.append(
+                            "| "
+                            + " | ".join(format_cell(cell_val) for cell_val in row_values)
+                            + " |"
+                        )
+                    if not metric_fits:
+                        empty_width = 6 if metric_name == "aic" else 5
+                        empty_row = ["—", "No eligible model"] + ["—"] * (empty_width - 2)
+                        lines.append("| " + " | ".join(empty_row) + " |")
+                    lines.append("")
+
+            unavailable_metrics = group.get("unavailable_metrics") or []
+            if unavailable_metrics:
+                lines.extend(["#### Unavailable Metrics", ""])
+                for unavailable_item in unavailable_metrics:
+                    if isinstance(unavailable_item, dict):
+                        metric_name = format_cell(unavailable_item.get("metric", "unknown"))
+                        reason_text = format_cell(unavailable_item.get("reason", "Not evaluable."))
+                        lines.append(f"- `{metric_name}`: {reason_text}")
+                    else:
+                        lines.append(f"- `{format_cell(unavailable_item)}`")
+                lines.append("")
 
         ks_entries: list[tuple[dict[str, Any], dict[str, Any]]] = []
         for attempt in comparison.get("attempts", []):

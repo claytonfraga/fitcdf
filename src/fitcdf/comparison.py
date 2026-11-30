@@ -19,7 +19,7 @@ import time
 import uuid
 import zlib
 from collections import Counter, deque
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
 from typing import Any
@@ -39,7 +39,14 @@ from fitcdf.distributions.poisson_binomial import (
 )
 from fitcdf.estimators import fit_family
 from fitcdf.model_selection import evaluate_alternatives, normalize_policy
-from fitcdf.ranking import rank_fits
+from fitcdf.ranking import (
+    CONSENSUS_CRITERION,
+    LIKELIHOOD_METRICS,
+    build_rank_consensus,
+    extract_metric_value,
+    normalize_metrics,
+    rank_fits,
+)
 
 __all__ = [
     "METHODS",
@@ -468,6 +475,35 @@ def _unavailable_method_attempt(family: DistributionFamily, method: str) -> dict
     }
 
 
+def _mark_non_finite_criterion(
+    group_attempts: list[dict[str, Any]],
+    criterion_name: str,
+    sample_size: int,
+) -> None:
+    """Flag fitted attempts whose single ranking criterion is undefined or non-finite."""
+    for attempt in group_attempts:
+        score_value = extract_metric_value(attempt, criterion_name)
+        if attempt["status"] == "fitted" and score_value is None:
+            attempt["eligible"] = False
+            attempt.setdefault("warnings", []).append(
+                "Ranking criterion is undefined for this fit; inspect sample size "
+                "and free parameter count."
+            )
+            attempt.setdefault("decision_criteria", []).append(
+                {
+                    "code": "finite_criterion",
+                    "blocking": True,
+                    "severity": "error",
+                    "passed": False,
+                    "rule": "The ranking criterion must be a finite real number.",
+                    "evidence": "The requested ranking criterion is undefined or non-finite.",
+                    "criterion": criterion_name,
+                    "sample_size": sample_size,
+                    "free_parameter_count": attempt.get("free_parameter_count"),
+                }
+            )
+
+
 def compare_distributions(
     observations: Any,
     *,
@@ -475,6 +511,7 @@ def compare_distributions(
     data_type: str = "both",
     method: str = "mle",
     criterion: str = "aic",
+    metrics: str | Sequence[str] | None = None,
     workers: int | None = None,
     timeout: float | None = None,
     seed: int = 20261028,
@@ -513,8 +550,7 @@ def compare_distributions(
         raise ValueError("data_type must be 'continuous', 'discrete', or 'both'.")
     if method not in (*METHODS, "all"):
         raise ValueError(f"Unknown estimation method '{method}'.")
-    if criterion not in {"aic", "aicc", "bic"}:
-        raise ValueError("criterion must be 'aic', 'aicc', or 'bic'.")
+    requested_metrics = normalize_metrics(metrics, criterion=criterion)
     if accelerator not in {"auto", "cpu", "gpu"}:
         raise ValueError("accelerator must be 'auto', 'cpu', or 'gpu'.")
     if isinstance(budget, bool) or not isinstance(budget, int) or budget < 100:
@@ -1024,41 +1060,108 @@ def compare_distributions(
             ]
             if not group_attempts:
                 continue
-            ranking_criterion = (
-                criterion
-                if active_method == "mle"
-                else ("objective" if active_method == "spacings" else "distance")
-            )
-            for attempt in group_attempts:
-                score_value = attempt.get(ranking_criterion)
-                if attempt["status"] == "fitted" and (
-                    score_value is None or not math.isfinite(score_value)
-                ):
-                    attempt["eligible"] = False
-                    attempt.setdefault("warnings", []).append(
-                        "Ranking criterion is undefined for this fit; inspect sample size "
-                        "and free parameter count."
-                    )
-                    attempt.setdefault("decision_criteria", []).append(
+            if metrics is None:
+                ranking_criterion = (
+                    criterion
+                    if active_method == "mle"
+                    else ("objective" if active_method == "spacings" else "distance")
+                )
+                _mark_non_finite_criterion(group_attempts, ranking_criterion, len(obs_list))
+                group_fits = rank_fits(group_attempts, ranking_criterion)
+                group_criterion = ranking_criterion
+                selected_metrics = [ranking_criterion]
+                evaluated_metrics = [ranking_criterion] if group_fits else []
+                unavailable_metrics: list[dict[str, str]] = (
+                    []
+                    if group_fits
+                    else [
                         {
-                            "code": "finite_criterion",
-                            "blocking": True,
-                            "severity": "error",
-                            "passed": False,
-                            "rule": "The ranking criterion must be a finite real number.",
-                            "evidence": (
-                                "The requested ranking criterion is undefined or non-finite."
+                            "metric": ranking_criterion,
+                            "reason": (
+                                "No fitted eligible candidate produced a finite value "
+                                "for this metric."
                             ),
-                            "criterion": ranking_criterion,
-                            "sample_size": len(obs_list),
-                            "free_parameter_count": attempt.get("free_parameter_count"),
                         }
-                    )
+                    ]
+                )
+                metric_rankings: dict[str, list[dict[str, Any]]] = (
+                    {ranking_criterion: group_fits} if group_fits else {}
+                )
+            else:
+                selected_metrics = list(requested_metrics)
+                evaluated_metrics = []
+                unavailable_metrics = []
+                metric_rankings = {}
+                if len(requested_metrics) == 1:
+                    single_metric = requested_metrics[0]
+                    group_criterion = single_metric
+                    if active_method != "mle" and single_metric in LIKELIHOOD_METRICS:
+                        unavailable_metrics.append(
+                            {
+                                "metric": single_metric,
+                                "reason": (
+                                    "Likelihood information criteria (AIC, AICc, BIC) apply "
+                                    "only to maximum likelihood estimation."
+                                ),
+                            }
+                        )
+                        group_fits = []
+                    else:
+                        _mark_non_finite_criterion(group_attempts, single_metric, len(obs_list))
+                        ranked = rank_fits(group_attempts, single_metric)
+                        if ranked:
+                            evaluated_metrics.append(single_metric)
+                            metric_rankings[single_metric] = ranked
+                        else:
+                            unavailable_metrics.append(
+                                {
+                                    "metric": single_metric,
+                                    "reason": (
+                                        "No fitted eligible candidate produced a finite value "
+                                        "for this metric."
+                                    ),
+                                }
+                            )
+                        group_fits = metric_rankings.get(single_metric, [])
+                else:
+                    for metric_name in requested_metrics:
+                        if active_method != "mle" and metric_name in LIKELIHOOD_METRICS:
+                            unavailable_metrics.append(
+                                {
+                                    "metric": metric_name,
+                                    "reason": (
+                                        "Likelihood information criteria (AIC, AICc, BIC) apply "
+                                        "only to maximum likelihood estimation."
+                                    ),
+                                }
+                            )
+                            continue
+                        ranked = rank_fits(group_attempts, metric_name)
+                        if ranked:
+                            evaluated_metrics.append(metric_name)
+                            metric_rankings[metric_name] = ranked
+                        else:
+                            unavailable_metrics.append(
+                                {
+                                    "metric": metric_name,
+                                    "reason": (
+                                        "No fitted eligible candidate produced a finite value "
+                                        "for this metric."
+                                    ),
+                                }
+                            )
+                    group_criterion = CONSENSUS_CRITERION
+                    group_fits = build_rank_consensus(metric_rankings, evaluated_metrics)
+
             ranking_group: dict[str, Any] = {
                 "data_type": nature,
                 "method": active_method,
-                "criterion": ranking_criterion,
-                "fits": rank_fits(group_attempts, ranking_criterion),
+                "criterion": group_criterion,
+                "selected_metrics": selected_metrics,
+                "evaluated_metrics": evaluated_metrics,
+                "unavailable_metrics": unavailable_metrics,
+                "metric_rankings": metric_rankings,
+                "fits": group_fits,
             }
             ranking_group["selection"] = evaluate_alternatives(
                 ranking_group, alternative_tolerances, alternative_ks_tolerance
@@ -1084,6 +1187,7 @@ def compare_distributions(
             },
             "method": method,
             "criterion": criterion,
+            "metrics": list(requested_metrics),
             "seed": seed,
             "alternative_policy": alternative_policy,
             "requested_alternative_tolerances": alternative_tolerances,

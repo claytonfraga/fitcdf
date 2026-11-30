@@ -67,10 +67,11 @@ EXPECTED_NINE_PLOTS = {
 
 
 def test_public_api_facade_and_isolated_imports() -> None:
-    """Public fitcdf facade exposes exact v0.5.0 symbols with zero forbidden modules loaded."""
-    assert fitcdf.__version__ == "0.5.0"
+    """Public fitcdf facade exposes exact v0.6.0 symbols with zero forbidden modules loaded."""
+    assert fitcdf.__version__ == "0.6.0"
     expected_symbols = {
         "__version__",
+        "SELECTABLE_METRICS",
         "analyze_dataset",
         "compare_distributions",
         "plot_distributions",
@@ -290,13 +291,13 @@ def test_analyze_dataset_default_folder_artifacts_and_english_contract(tmp_path:
         png_names = {png_file.name for png_file in feature_dir.glob("*.png")}
         assert png_names == EXPECTED_NINE_PLOTS
 
-        # Verify results.csv has 24 exact English columns and semicolon delimiter
+        # Verify results.csv has 28 exact English columns (24 base + 4 consensus) and ';'
         with results_csv.open(encoding="utf-8", newline="") as csv_handle:
             reader = csv.reader(csv_handle, delimiter=";")
             header = next(reader)
             data_rows = list(reader)
         assert tuple(header) == CSV_COLUMNS
-        assert len(header) == 24
+        assert len(header) == 28
         assert len(data_rows) >= 2
 
         # Verify exclusive model directory artifacts

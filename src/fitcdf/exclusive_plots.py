@@ -16,6 +16,7 @@ import numpy as np
 
 from fitcdf.reports import (
     METHOD_LABELS,
+    METRIC_LABELS,
     MODEL_PALETTE,
     configure_figure,
     draw_sample,
@@ -84,15 +85,44 @@ def _escape_markdown(text: Any) -> str:
     )
 
 
+def _criterion_display_name(criterion: str) -> str:
+    return METRIC_LABELS.get(criterion, criterion.upper())
+
+
+def _resolve_score(fit: dict[str, Any], criterion: str) -> Any:
+    score_val = fit.get("score")
+    if score_val is not None:
+        return score_val
+    if criterion == "consensus":
+        return fit.get("mean_rank")
+    direct_val = fit.get(criterion)
+    if direct_val is not None:
+        return direct_val
+    diagnostics = fit.get("diagnostics") or {}
+    diag_keys = ("chi_square", "chi2") if criterion == "chi_square" else (criterion,)
+    for diag_key in diag_keys:
+        entry = diagnostics.get(diag_key)
+        if isinstance(entry, dict) and entry.get("statistic") is not None:
+            return entry.get("statistic")
+    return None
+
+
 def _policy_rules(group: dict[str, Any], selection: dict[str, Any]) -> list[str]:
     criterion_tol = selection.get("criterion_tolerance")
     limit_text = _format_precise_number(criterion_tol) if criterion_tol is not None else "not set"
     ks_tol = selection.get("ks_tolerance")
     method_label = METHOD_LABELS.get(str(group.get("method", "")), str(group.get("method", "")))
-    criterion_label = str(group.get("criterion", "aic")).upper()
+    criterion_name = str(group.get("criterion", "aic"))
+    criterion_label = _criterion_display_name(criterion_name)
+    evaluated_metrics = group.get("evaluated_metrics") or []
+    metrics_suffix = (
+        f" ({', '.join(str(item) for item in evaluated_metrics)})"
+        if criterion_name == "consensus" and evaluated_metrics
+        else ""
+    )
     rules = [
         f"Group: {group.get('data_type', 'continuous')} · {method_label} · "
-        f"criterion {criterion_label}.",
+        f"criterion {criterion_label}{metrics_suffix}.",
         f"Criterion proximity: absolute difference <= {limit_text}; "
         f"absolute KS statistic difference <= {_format_precise_number(ks_tol)}.",
         "Alternative selection requires ALL conditions against every higher-ranked model: "
@@ -292,15 +322,28 @@ def _metrics_summary(fit: dict[str, Any], criterion: str) -> str:
     ks_stat = ((fit.get("diagnostics") or {}).get("ks") or {}).get("statistic")
     if ks_stat is None:
         ks_stat = fit.get("ks")
-    score_val = fit.get("score", fit.get(criterion))
+    score_val = _resolve_score(fit, criterion)
     free_params = fit.get("free_parameter_count", fit.get("parameter_count"))
-    return (
-        f"{criterion.upper()} (lower is better) = {format_cell(score_val)} | "
-        f"KS (lower is better) = {format_cell(ks_stat)} | "
-        f"Duration = {_format_duration(fit.get('duration_seconds'))} s | "
-        f"Objective evaluations (nfev) = {format_cell(fit.get('evaluations'))} | "
-        f"Free parameters = {format_cell(free_params)}"
+    criterion_label = _criterion_display_name(criterion)
+    parts: list[str] = [f"{criterion_label} (lower is better) = {format_cell(score_val)}"]
+    if criterion == "consensus":
+        eval_count = fit.get("evaluated_metric_count")
+        exp_count = fit.get("expected_metric_count")
+        if eval_count is not None and exp_count is not None:
+            parts.append(f"Coverage = {eval_count}/{exp_count}")
+        first_wins = fit.get("first_place_count")
+        if first_wins is not None:
+            parts.append(f"1st-place wins = {first_wins}")
+    if criterion != "ks":
+        parts.append(f"KS (lower is better) = {format_cell(ks_stat)}")
+    parts.extend(
+        [
+            f"Duration = {_format_duration(fit.get('duration_seconds'))} s",
+            f"Objective evaluations (nfev) = {format_cell(fit.get('evaluations'))}",
+            f"Free parameters = {format_cell(free_params)}",
+        ]
     )
+    return " | ".join(parts)
 
 
 def _comparison_cell(key: str, value: Any) -> str:
@@ -320,16 +363,24 @@ def _decision_narrative(
     selection: dict[str, Any],
     criterion: str,
 ) -> str:
+    criterion_label = _criterion_display_name(criterion)
     if decision.get("role") == "winner":
-        text = (
-            f"Ranked 1st by lowest {criterion.upper()} in this group. "
-            "Absolute goodness-of-fit still requires independent diagnostic evidence."
-        )
+        if criterion == "consensus":
+            text = (
+                "Ranked 1st by rank-based consensus (lowest mean rank with complete metric "
+                "coverage prioritized) in this group. Absolute goodness-of-fit still requires "
+                "independent diagnostic evidence."
+            )
+        else:
+            text = (
+                f"Ranked 1st by lowest {criterion_label} in this group. "
+                "Absolute goodness-of-fit still requires independent diagnostic evidence."
+            )
     else:
         text = (
             "Operational alternative: lower observed estimation effort in this run, without "
             "inferring intrinsic mathematical simplicity. Compared against all higher-ranked "
-            f"models: absolute {criterion.upper()} delta <= "
+            f"models: absolute {criterion_label} delta <= "
             f"{selection.get('criterion_tolerance')}; "
             f"absolute KS difference <= {selection.get('ks_tolerance')}."
         )
@@ -346,6 +397,7 @@ def _write_model_report(
     selection: dict[str, Any],
 ) -> None:
     criterion = str(group.get("criterion", "aic"))
+    criterion_label = _criterion_display_name(criterion)
     method_label = METHOD_LABELS.get(str(group.get("method", "")), str(group.get("method", "")))
     data_type = str(group.get("data_type", "continuous"))
     role_badge = model_role_label(str(decision.get("role", "")))
@@ -354,23 +406,39 @@ def _write_model_report(
         f"# {feature_name}: {fit.get('name', fit['family'])}",
         "",
         f"Role: **{role_badge}**; rank: {decision.get('rank')}; "
-        f"method: {method_label}; data type: {data_type}.",
+        f"method: {method_label}; data type: {data_type}; criterion: {criterion_label}.",
         "",
         _decision_narrative(decision, selection, criterion),
         "",
         _metrics_summary(fit, criterion),
         "",
-        "Duration and objective evaluation counts measure observed estimation effort in this "
-        "run; they do not estimate mathematical difficulty.",
-        "",
-        "[Individual PDF/PMF](pdf.png) · [Individual CDF](cdf.png) · "
-        "[Feature report, full comparison, and references](../../../../report.md)",
-        "",
-        "## Parameters",
-        "",
-        "| Parameter | Value | Status | Search Bounds | Statistical Meaning |",
-        "| --- | --- | --- | --- | --- |",
     ]
+    if criterion == "consensus" and isinstance(fit.get("metric_ranks"), dict):
+        ranks_text = ", ".join(
+            f"{_criterion_display_name(str(metric_key))}=#{rank_pos}"
+            for metric_key, rank_pos in fit["metric_ranks"].items()
+        )
+        missing_list = list(fit.get("missing_metrics") or [])
+        missing_suffix = (
+            f" | Missing metrics: {', '.join(str(item) for item in missing_list)}"
+            if missing_list
+            else ""
+        )
+        lines.extend([f"Per-metric ranks: {ranks_text}{missing_suffix}.", ""])
+    lines.extend(
+        [
+            "Duration and objective evaluation counts measure observed estimation effort in this "
+            "run; they do not estimate mathematical difficulty.",
+            "",
+            "[Individual PDF/PMF](pdf.png) · [Individual CDF](cdf.png) · "
+            "[Feature report, full comparison, and references](../../../../report.md)",
+            "",
+            "## Parameters",
+            "",
+            "| Parameter | Value | Status | Search Bounds | Statistical Meaning |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+    )
     for param_info in describe_model_parameters(
         fit.get("parameters"),
         fit.get("parameter_bounds") or fit.get("bounds"),
@@ -491,9 +559,10 @@ def generate_exclusive_plots(
         model_dir.mkdir(parents=True, exist_ok=True)
         frozen_model = freeze_distribution(family, fit.get("parameters") or {})
         role_badge = model_role_label(role)
+        criterion_label = _criterion_display_name(criterion)
         title = (
             f"{feature_name} — {fit.get('name', family)} ({family})\n"
-            f"{role_badge} · rank {rank} · {method_label} · {data_type}"
+            f"{role_badge} · rank {rank} · {method_label} · {data_type} · {criterion_label}"
         )
         subtitle = textwrap.fill(_metrics_summary(fit, criterion), 115)
         footer = (

@@ -1,6 +1,6 @@
 # fitcdf
 
-[![Version](https://img.shields.io/badge/version-0.5.0-0072B2.svg)](pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.6.0-0072B2.svg)](pyproject.toml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-0072B2.svg)](pyproject.toml)
 [![Catalog](https://img.shields.io/badge/catalog-56%20distributions-009E73.svg)](#supported-families-56-distributions)
 [![Typing](https://img.shields.io/badge/typing-PEP%20561%20typed-56B4E9.svg)](src/fitcdf/py.typed)
@@ -47,6 +47,7 @@ python -c "import fitcdf; print(fitcdf.__version__, fitcdf.catalog_snapshot()['t
 - **Input path:** pass either a direct CSV path (`"path/to/data.csv"`) or a directory path (`"path/to/folder"`) with optional `file_name="data.csv"` when the folder contains multiple CSV files.
 - **Target columns:** declare the numeric columns to evaluate explicitly via `columns=["col_a", "col_b"]`. Column names never trigger domain-specific assumptions, and missing or non-finite rows are never silently dropped.
 - **Output directory:** pass `results_dir="path/to/output"` to choose where artifacts are saved. When `results_dir` is omitted (and `save_artifacts=True`, the default), `fitcdf` automatically creates `<cwd>/fit_results_<dataset_name>/` and writes each run into a unique timestamped subfolder so previous runs are never overwritten.
+- **Ranking metrics:** by default candidates are ranked by `aic`. Pass `metrics` to rank by any single metric (`"aic"`, `"aicc"`, `"bic"`, `"ks"`, `"cvm"`, `"ad"`, `"chi_square"`), a custom subset (e.g., `["aic", "ks", "ad"]`), or `"all"` for rank-based consensus across all evaluable metrics.
 - **Parallelism:** protect script entry points with `if __name__ == "__main__":` whenever setting `workers > 1`.
 
 ```python
@@ -119,18 +120,61 @@ def main() -> None:
     print(f"Selective plots written to: {plot_output['directory']}")
 
 
+    # 5. Rank by a single discrepancy metric, a custom subset, or all metrics (rank consensus)
+    ks_comparison = compare_distributions(
+        sample_values,
+        families=["lognorm", "gamma", "norm"],
+        data_type="continuous",
+        method="mle",
+        metrics="ks",
+        workers=1,
+    )
+    subset_comparison = compare_distributions(
+        sample_values,
+        families=["lognorm", "gamma", "norm"],
+        data_type="continuous",
+        method="mle",
+        metrics=["aic", "ks", "ad"],
+        workers=1,
+    )
+    consensus_report = analyze_dataset(
+        "path/to/measurements.csv",
+        columns=["duration_ms"],
+        families=["weibull_min", "lognorm", "gamma", "norm"],
+        data_type="continuous",
+        method="mle",
+        metrics="all",
+        workers=1,
+    )
+    consensus_group = consensus_report["columns"]["duration_ms"]["comparison"]["rankings"][0]
+    consensus_winner = consensus_group["fits"][0]
+    print(
+        f"Consensus rank-1: {consensus_winner['family']} | "
+        f"mean rank={consensus_winner['mean_rank']:.2f} "
+        f"({consensus_winner['evaluated_metric_count']}/{consensus_winner['expected_metric_count']})"
+    )
+
+
 if __name__ == "__main__":
     main()
 ```
 
-For a complete runnable script that generates a documented `Normal(loc=10.0, scale=2.5)` demo sample when no input path is supplied—or analyzes your own CSV when `--input` and `--column` are passed—see [examples/use_library.py](examples/use_library.py).
+For a complete runnable script that generates a documented `Normal(loc=10.0, scale=2.5)` demo sample when no input path is supplied—or analyzes your own CSV when `--input` and `--column` are passed—see [examples/use_library.py](examples/use_library.py):
+
+```bash
+python examples/use_library.py
+python examples/use_library.py --metrics ks
+python examples/use_library.py --metrics aic ks ad
+python examples/use_library.py --metrics all
+python examples/use_library.py --input path/to/measurements.csv --column duration_ms --metrics all
+```
 
 ### Public API Overview
 
 | Function | Purpose | Primary Arguments | Return Value |
 | :--- | :--- | :--- | :--- |
-| `analyze_dataset` | End-to-end CSV loading, fitting, ranking, and artifact persistence | `path`, `columns`, `file_name`, `results_dir`, `families`, `data_type`, `method`, `criterion` | Structured report dict and persisted output paths |
-| `compare_distributions` | In-memory univariate fitting, diagnostics, and ranking | `observations`, `families`, `data_type`, `method`, `criterion`, `workers`, `gof_replicates` | Comparison dict (`attempts`, `rankings`, `configuration`) |
+| `analyze_dataset` | End-to-end CSV loading, fitting, ranking, and artifact persistence | `path`, `columns`, `file_name`, `results_dir`, `families`, `data_type`, `method`, `criterion`, `metrics` | Structured report dict and persisted output paths |
+| `compare_distributions` | In-memory univariate fitting, diagnostics, and ranking | `observations`, `families`, `data_type`, `method`, `criterion`, `metrics`, `workers`, `gof_replicates` | Comparison dict (`attempts`, `rankings`, `configuration`) |
 | `plot_distributions` | Selective multi-family PDF/PMF, CDF, and combined panel rendering | `observations`, `feature_name`, `comparison_or_type`, `attempts_or_families`, `results_dir` | Dict of paths (`pdf`, `cdf`, `pdf_cdf`, `parameters.md`, `plot.json`) |
 | `catalog_snapshot` / `list_available_families` / `get_distribution` | Inspect catalog metadata, parameter semantics, and frozen evaluators | Optional `data_type` or family `identifier` | Catalog metadata dict, family specs, or distribution instance |
 | `estimate_parameters` / `evaluate_model_adequacy` / `predict_quantiles` / `resample_parameter_uncertainty` | Direct closed-form inference, Kolmogorov distance, quantiles, and percentile bootstrap | `observations`, `family`, `criterion`, `probabilities`, `repetitions`, `seed` | `InferenceResult`, adequacy dict, quantile map, and 95% intervals |
@@ -154,7 +198,7 @@ fit_results_<dataset_name>/                     # Default <cwd> destination (or 
         ├── quantiles.png                       # Classical Q-Q plot and detrended Q-Q (worm) plot
         ├── probabilities.png                   # Classical P-P plot (with DKW guide) and detrended P-P plot
         ├── survival.png                        # Log-scale empirical vs. theoretical survival curve S(x)
-        ├── criteria.png                        # Criterion score (AIC/AICc/BIC) vs. KS and CvM distances
+        ├── criteria.png                        # Selected metric or consensus mean rank vs. KS and CvM distances
         ├── series.png                          # Observation-order trajectory, moving average, and boxplot
         ├── pdf.png                             # Standalone comparative PDF / PMF panel
         ├── cdf.png                             # Standalone comparative CDF and residual panel
@@ -168,9 +212,9 @@ fit_results_<dataset_name>/                     # Default <cwd> destination (or 
 ```
 
 - **`manifest.json`**: Top-level index mapping each analyzed column to its output directory and recording dataset profiling details.
-- **`report.md`**: Human-readable summary containing sample statistics, ranked candidates, parameter interpretations, and links to all diagnostic plots.
-- **`result.json`**: Structured payload suitable for downstream pipelines, containing fitted parameters, bounds, convergence statuses, and goodness-of-fit diagnostics.
-- **`results.csv`**: Semicolon-delimited (`;`) flat table with one row per candidate attempt, including criterion scores, $\Delta$, Akaike weights, log-likelihood, parameter counts, KS, CvM, AD, $\chi^2$, optimizer evaluations, and duration.
+- **`report.md`**: Human-readable summary containing sample statistics, primary rankings (single metric or rank-based consensus), individual per-metric ranking tables and unavailable-metric notes when multiple metrics are selected, parameter interpretations, and links to all diagnostic plots.
+- **`result.json`**: Structured payload suitable for downstream pipelines, containing fitted parameters, bounds, convergence statuses, per-metric rankings, and goodness-of-fit diagnostics.
+- **`results.csv`**: Semicolon-delimited (`;`) flat table with one row per candidate attempt, including criterion scores, $\Delta$, Akaike weights, log-likelihood, parameter counts, KS, CvM, AD, $\chi^2$, optimizer evaluations, duration, and additive consensus columns (`evaluated_metrics`, `missing_metrics`, `mean_rank`, `first_place_count`, populated in multi-metric consensus mode).
 - **9 Feature-Level Diagnostic Plots**: Full-width comparative visuals (`density.png`, `cumulative.png`, `quantiles.png`, `probabilities.png`, `survival.png`, `criteria.png`, `series.png`, `pdf.png`, `cdf.png`) rendered at publication resolution with the colorblind-safe Okabe–Ito palette.
 - **Individual Model Plots (`models/<method>/<data_type>/`)**: Dedicated single-model `pdf.png`, `cdf.png`, and `report.md` files for the rank-1 winner and any qualifying close alternatives.
 
@@ -488,6 +532,7 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 
 - **Information Criteria & Relative Support:** `AIC`, `AICc`, `BIC`, $\Delta_i$, and relative Akaike weights $w_i$ computed strictly within compatible data-nature and estimation-method groups.
 - **Empirical Distribution Discrepancies:** Kolmogorov–Smirnov ($D$), Cramér–von Mises ($W^2$), Anderson–Darling ($A^2$), and binned Pearson Chi-Square ($\chi^2$).
+- **Multi-Metric Rank Consensus:** When multiple metrics (or `metrics="all"`) are requested, `fitcdf` ranks each evaluable metric independently and aggregates ordinal positions into a deterministic rank-based consensus (prioritizing complete coverage and listing any missing or unavailable metrics explicitly without combining incompatible raw scales).
 - **Simultaneous Confidence Envelope:** 95% Dvoretzky–Kiefer–Wolfowitz (DKW) band on ECDF and P-P diagnostic plots.
 - **Bootstrap Calibration & Uncertainty:** Optional parametric goodness-of-fit bootstrap replicates (`gof_replicates`) and nonparametric percentile bootstrap intervals via `resample_parameter_uncertainty`.
 

@@ -4,6 +4,8 @@ import math
 from collections.abc import Iterable
 from typing import Any
 
+from fitcdf.ranking import extract_metric_value
+
 __all__ = [
     "SELECTION_WARNING",
     "CRITERIA",
@@ -17,7 +19,18 @@ SELECTION_WARNING = (
     "distributions or absolute goodness-of-fit. Shorter duration and fewer evaluations refer "
     "to this run; they do not measure mathematical difficulty or universal performance."
 )
-CRITERIA = {"aic", "aicc", "bic", "objective", "distance"}
+CRITERIA = {
+    "aic",
+    "aicc",
+    "bic",
+    "ks",
+    "cvm",
+    "ad",
+    "chi_square",
+    "objective",
+    "distance",
+    "consensus",
+}
 
 
 def _finite_number(value: Any, *, integer: bool = False) -> int | float | None:
@@ -61,8 +74,17 @@ def _is_close(value: float | None, tolerance: float | None) -> bool:
 
 
 def _ks_statistic(fit: dict[str, Any]) -> float | None:
-    value = _finite_number((fit.get("diagnostics", {}).get("ks") or {}).get("statistic"))
+    diagnostics = fit.get("diagnostics") or {}
+    value = _finite_number((diagnostics.get("ks") or {}).get("statistic"))
     return float(value) if value is not None and 0 <= value <= 1 else None
+
+
+def _criterion_value(fit: dict[str, Any], criterion: str) -> float | None:
+    extracted = extract_metric_value(fit, criterion)
+    if extracted is not None:
+        return extracted
+    fallback = _finite_number(fit.get("score"))
+    return float(fallback) if fallback is not None else None
 
 
 def _compare_pair(
@@ -80,8 +102,8 @@ def _compare_pair(
     candidate_parameters = _finite_number(candidate.get("free_parameter_count"), integer=True)
     superior_parameters = _finite_number(superior.get("free_parameter_count"), integer=True)
     criterion_delta = _absolute_difference(
-        _finite_number(candidate.get(criterion)),
-        _finite_number(superior.get(criterion)),
+        _criterion_value(candidate, criterion),
+        _criterion_value(superior, criterion),
     )
     ks_difference = _absolute_difference(_ks_statistic(candidate), _ks_statistic(superior))
     return {
