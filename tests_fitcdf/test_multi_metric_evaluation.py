@@ -478,4 +478,4 @@ def test_multi_metric_consensus_on_known_synthetic_laws(
         assert group["fits"][0]["complete_coverage"] is True
     assert "scipy.stats" not in sys.modules
     assert "sklearn" not in sys.modules
-    assert fitcdf.__version__ == "0.6.1"
+    assert fitcdf.__version__ == "0.6.2"

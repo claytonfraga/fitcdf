@@ -1,6 +1,6 @@
 # fitcdf
 
-[![Version](https://img.shields.io/badge/version-0.6.1-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.6.2-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Catalog](https://img.shields.io/badge/catalog-56%20distributions-009E73.svg)](#supported-families-56-distributions)
 [![Typing](https://img.shields.io/badge/typing-PEP%20561%20typed-56B4E9.svg)](https://github.com/claytonfraga/fitcdf/blob/main/src/fitcdf/py.typed)
@@ -21,7 +21,7 @@
 - [Case Study 3: Synthetic Known Normal (`Normal(loc=10.0, scale=2.5)`)](#case-study-3-synthetic-known-normal-normalloc100-scale25)
 - [Supported Families (56 Distributions)](#supported-families-56-distributions)
 - [Estimation Methods & Diagnostics](#estimation-methods--diagnostics)
-- [Scientific References](#scientific-references)
+- [References](#references)
 
 ---
 
@@ -619,7 +619,7 @@ with tempfile.TemporaryDirectory() as tmp_dir:
 
 ---
 
-## Scientific References
+## References
 
 The probability definitions, parameterizations, estimation procedures, and diagnostic conventions in `fitcdf` are grounded in:
 

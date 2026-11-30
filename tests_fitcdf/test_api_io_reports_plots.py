@@ -65,8 +65,8 @@ EXPECTED_SEVEN_PLOTS = {
 
 
 def test_public_api_facade_and_isolated_imports() -> None:
-    """Public fitcdf facade exposes exact v0.6.1 symbols with zero forbidden modules loaded."""
-    assert fitcdf.__version__ == "0.6.1"
+    """Public fitcdf facade exposes exact v0.6.2 symbols with zero forbidden modules loaded."""
+    assert fitcdf.__version__ == "0.6.2"
     expected_symbols = {
         "__version__",
         "SELECTABLE_METRICS",
