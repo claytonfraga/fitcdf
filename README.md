@@ -18,6 +18,7 @@
 - [Generated Outputs Reference](#generated-outputs-reference)
 - [Case Study 1: NIST Simulated Weibull (`RANDWEIB.DAT`)](#case-study-1-nist-simulated-weibull-randweibdat)
 - [Case Study 2: NIST Simulated Lognormal (`LGN2.DAT`)](#case-study-2-nist-simulated-lognormal-lgn2dat)
+- [Case Study 3: Synthetic Known Normal (`Normal(loc=10.0, scale=2.5)`)](#case-study-3-synthetic-known-normal-normalloc100-scale25)
 - [Supported Families (56 Distributions)](#supported-families-56-distributions)
 - [Estimation Methods & Diagnostics](#estimation-methods--diagnostics)
 - [Scientific References](#scientific-references)
@@ -81,9 +82,16 @@ def main() -> None:
         seed=20261028,
         workers=1,
     )
-    winner = default_report["columns"]["duration_ms"]["comparison"]["rankings"][0]["fits"][0]
-    print(f"Rank-1 model: {winner['family']} | AIC={winner['aic']:.4f}")
-    print(f"Saved under : {default_report['artifacts']['directory']}")
+    winner_column = default_report["columns"]["duration_ms"]
+    if winner_column["status"] == "analyzed":
+        winner = winner_column["comparison"]["rankings"][0]["fits"][0]
+        print(f"Rank-1 model: {winner['family']} | AIC={winner['aic']:.4f}")
+        print(f"Run folder  : {default_report['artifacts']['directory']}")
+        print(f"Column files: {default_report['artifacts']['features']['duration_ms']}")
+    else:
+        # Columns with missing/non-finite rows or constant values do not raise;
+        # inspect status ("invalid_data", "constant", "insufficient", "non_numeric", etc.)
+        print(f"Skipped column ({winner_column['status']}): {winner_column.get('reason')}")
 
     # 3. Analyze with a custom results_dir
     custom_report = analyze_dataset(
@@ -155,11 +163,29 @@ def main() -> None:
     )
 
 
+    # 6. Direct closed-form inference, adequacy, quantiles, and percentile bootstrap
+    from fitcdf import (
+        estimate_parameters,
+        evaluate_model_adequacy,
+        predict_quantiles,
+        resample_parameter_uncertainty,
+    )
+
+    fitted_model = estimate_parameters(sample_values, "norm", criterion="likelihood")
+    adequacy = evaluate_model_adequacy(sample_values, fitted_model)
+    quantiles = predict_quantiles(fitted_model, [0.1, 0.5, 0.9])
+    uncertainty = resample_parameter_uncertainty(
+        sample_values, "norm", "likelihood", repetitions=100, seed=20261028
+    )
+    print(f"KS={adequacy['kolmogorov_distance']:.4f} | Q50={quantiles['0.5']:.4f}")
+    print(f"95% bootstrap intervals: {uncertainty['intervals']}")
+
+
 if __name__ == "__main__":
     main()
 ```
 
-For a complete runnable script that generates a documented `Normal(loc=10.0, scale=2.5)` demo sample when no input path is supplied—or analyzes your own CSV when `--input` and `--column` are passed—see [examples/use_library.py](https://github.com/claytonfraga/fitcdf/blob/main/examples/use_library.py):
+A complete runnable example script (`examples/use_library.py`) is available in the [GitHub repository](https://github.com/claytonfraga/fitcdf/blob/main/examples/use_library.py) (not bundled inside the installed PyPI wheel). Clone or download it to run from the command line:
 
 ```bash
 python examples/use_library.py
@@ -173,11 +199,14 @@ python examples/use_library.py --input path/to/measurements.csv --column duratio
 
 | Function | Purpose | Primary Arguments | Return Value |
 | :--- | :--- | :--- | :--- |
-| `analyze_dataset` | End-to-end CSV loading, fitting, ranking, and artifact persistence | `path`, `columns`, `file_name`, `results_dir`, `families`, `data_type`, `method`, `criterion`, `metrics` | Structured report dict and persisted output paths |
-| `compare_distributions` | In-memory univariate fitting, diagnostics, and ranking | `observations`, `families`, `data_type`, `method`, `criterion`, `metrics`, `workers`, `gof_replicates` | Comparison dict (`attempts`, `rankings`, `configuration`) |
-| `plot_distributions` | Selective multi-family PDF/PMF, CDF, and combined panel rendering | `observations`, `feature_name`, `comparison_or_type`, `attempts_or_families`, `results_dir` | Dict of paths (`pdf`, `cdf`, `pdf_cdf`, `parameters.md`, `plot.json`) |
+| `analyze_dataset` | End-to-end CSV loading, fitting, ranking, and artifact persistence | `path`, `columns`, `file_name`, `results_dir`, `families`, `data_type`, `method`, `criterion`, `metrics` | Dict with per-column status (`"analyzed"`, `"invalid_data"`, `"constant"`, `"insufficient"`, `"non_numeric"`, `"no_eligible_fit"`), `"comparison"` (present when `"analyzed"`), and `"artifacts"` (`directory`, `manifest`, `features[col]`) |
+| `compare_distributions` | In-memory univariate fitting, diagnostics, and ranking | `observations`, `families`, `data_type`, `method`, `criterion`, `metrics`, `workers`, `gof_replicates`, `bounds` | Comparison dict (`attempts`, `rankings`, `configuration`) |
+| `plot_distributions` | Selective multi-family PDF/PMF, CDF, and combined panel rendering | `observations`, `feature_name`, `comparison_or_type`, `attempts_or_families`, `results_dir`, `image_format` | Dict with root keys `directory`, `files` (`pdf`, `cdf`, `pdf_cdf`, `parameters`, `plot`), `plotted`, `failed`, `ks_analysis`, `success` |
 | `catalog_snapshot` / `list_available_families` / `get_distribution` | Inspect catalog metadata, parameter semantics, and frozen evaluators | Optional `data_type` or family `identifier` | Catalog metadata dict, family specs, or distribution instance |
-| `estimate_parameters` / `evaluate_model_adequacy` / `predict_quantiles` / `resample_parameter_uncertainty` | Direct closed-form inference, Kolmogorov distance, quantiles, and percentile bootstrap | `observations`, `family`, `criterion`, `probabilities`, `repetitions`, `seed` | `InferenceResult`, adequacy dict, quantile map, and 95% intervals |
+| `estimate_parameters` | Direct closed-form estimation for `norm`/`normal`, `expon`/`exponential`, `lognorm`/`lognormal` | `observations`, `family`, `criterion` (`"likelihood"` or `"moments"`) | `InferenceResult` dataclass (`family`, `parameters`, `log_likelihood`, `information_aic`, `information_bic`) |
+| `evaluate_model_adequacy` | One-sample Kolmogorov distance for a fitted `InferenceResult` | `observations`, `model` (`InferenceResult`) | Dict (`kolmogorov_distance`, `p_value`, `note`) |
+| `predict_quantiles` | Evaluate theoretical quantiles for a fitted `InferenceResult` | `model` (`InferenceResult`), `probabilities` (strictly in `(0, 1)`) | Dict mapping probability strings to quantile values |
+| `resample_parameter_uncertainty` | Nonparametric percentile bootstrap 95% intervals for `norm`/`expon`/`lognorm` | `observations`, `family`, `criterion`, `repetitions` (`>= 20`), `seed` | Dict (`intervals`, `valid_repetitions`, `failed_repetitions`, `confidence_level`) |
 
 ---
 
@@ -198,8 +227,6 @@ fit_results_<dataset_name>/                     # Default <cwd> destination (or 
         ├── quantiles.png                       # Classical Q-Q plot and detrended Q-Q (worm) plot
         ├── probabilities.png                   # Classical P-P plot (with DKW guide) and detrended P-P plot
         ├── survival.png                        # Log-scale empirical vs. theoretical survival curve S(x)
-        ├── criteria.png                        # Selected metric or consensus mean rank vs. KS and CvM distances
-        ├── series.png                          # Observation-order trajectory, moving average, and boxplot
         ├── pdf.png                             # Standalone comparative PDF / PMF panel
         ├── cdf.png                             # Standalone comparative CDF and residual panel
         └── models/                             # Isolated folders for the winner and close alternatives
@@ -215,7 +242,7 @@ fit_results_<dataset_name>/                     # Default <cwd> destination (or 
 - **`report.md`**: Human-readable summary containing sample statistics, primary rankings (single metric or rank-based consensus), individual per-metric ranking tables and unavailable-metric notes when multiple metrics are selected, parameter interpretations, and links to all diagnostic plots.
 - **`result.json`**: Structured payload suitable for downstream pipelines, containing fitted parameters, bounds, convergence statuses, per-metric rankings, and goodness-of-fit diagnostics.
 - **`results.csv`**: Semicolon-delimited (`;`) flat table with one row per candidate attempt, including criterion scores, $\Delta$, Akaike weights, log-likelihood, parameter counts, KS, CvM, AD, $\chi^2$, optimizer evaluations, duration, and additive consensus columns (`evaluated_metrics`, `missing_metrics`, `mean_rank`, `first_place_count`, populated in multi-metric consensus mode).
-- **9 Feature-Level Diagnostic Plots**: Full-width comparative visuals (`density.png`, `cumulative.png`, `quantiles.png`, `probabilities.png`, `survival.png`, `criteria.png`, `series.png`, `pdf.png`, `cdf.png`) rendered at publication resolution with the colorblind-safe Okabe–Ito palette.
+- **7 Feature-Level Diagnostic Plots**: Full-width comparative visuals (`density.png`, `cumulative.png`, `quantiles.png`, `probabilities.png`, `survival.png`, `pdf.png`, `cdf.png`) rendered at publication resolution with the colorblind-safe Okabe–Ito palette.
 - **Individual Model Plots (`models/<method>/<data_type>/`)**: Dedicated single-model `pdf.png`, `cdf.png`, and `report.md` files for the rank-1 winner and any qualifying close alternatives.
 
 ---
@@ -322,18 +349,6 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 ![NIST Weibull Survival Function](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/survival.png)
 
 *Log-scale empirical survival curve $S(x) = 1 - F(x)$ with upper-tail reference percentiles ($P_{90}, P_{95}, P_{99}$) separating Weibull-like tail decay from heavier-tailed alternatives.*
-
-#### Information Criteria & Empirical Discrepancies (`criteria.png`)
-
-![NIST Weibull Selection Criteria](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/criteria.png)
-
-*Side-by-side comparison of AIC scores, Akaike weights, and empirical KS / Cramér–von Mises distances showing the crisp gap between the top four models ($\text{AIC} \in [584.8, 587.4]$) and the remaining six candidates ($\text{AIC} \ge 613.5$).*
-
-#### Observation-Order Trajectory & Marginal Dispersion (`series.png`)
-
-![NIST Weibull Observation Series](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/series.png)
-
-*Row-order trajectory with $\pm 1\text{ SD}$ band, moving average, and marginal boxplot verifying stability and absence of structural drift across all 500 observations.*
 
 #### Standalone Comparative PDF (`pdf.png`)
 
@@ -465,18 +480,6 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 
 *Log-scale survival trajectories highlighting upper-tail behavior past $P_{90}$, $P_{95}$, and $P_{99}$, where `lognorm`, `invgauss`, and `fatiguelife` closely bound the extreme observations.*
 
-#### Information Criteria & Empirical Discrepancies (`criteria.png`)
-
-![NIST Lognormal Selection Criteria](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/criteria.png)
-
-*Criteria summary quantifying the near-tie among the top four skewed laws ($\Delta\text{AIC} \le 1.44$) and the sharp separation from symmetric `norm` ($\Delta\text{AIC} = 49.93$).*
-
-#### Observation-Order Trajectory & Marginal Dispersion (`series.png`)
-
-![NIST Lognormal Observation Series](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/series.png)
-
-*Row-order trajectory and marginal boxplot displaying the right-skewed upper outliers without systematic index drift across the 40 observations.*
-
 #### Standalone Comparative PDF (`pdf.png`)
 
 ![NIST Lognormal Standalone PDF](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/pdf.png)
@@ -503,6 +506,81 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 
 ---
 
+## Case Study 3: Synthetic Known Normal (`Normal(loc=10.0, scale=2.5)`)
+
+This self-contained example generates a reproducible sample from a known distribution (`Normal(loc = 10.0, scale = 2.5)`, `n = 500`, `seed = 20261028`), writes it to a temporary CSV file, and evaluates six competing continuous families via Maximum Likelihood Estimation (`mle`).
+
+### Runnable Code
+
+```python
+import tempfile
+from pathlib import Path
+import numpy as np
+from fitcdf import analyze_dataset
+
+rng = np.random.default_rng(20261028)
+values = rng.normal(loc=10.0, scale=2.5, size=500)
+
+with tempfile.TemporaryDirectory() as tmp_dir:
+    csv_path = Path(tmp_dir) / "synthetic_normal.csv"
+    csv_path.write_text(
+        "measurement\n" + "\n".join(f"{val:.6f}" for val in values) + "\n",
+        encoding="utf-8",
+    )
+    report = analyze_dataset(
+        csv_path,
+        columns=["measurement"],
+        families=["norm", "t", "logistic", "laplace", "gumbel_r", "uniform"],
+        data_type="continuous",
+        method="mle",
+        criterion="aic",
+        seed=20261028,
+        workers=1,
+    )
+    col = report["columns"]["measurement"]
+    if col["status"] == "analyzed":
+        for fit in col["comparison"]["rankings"][0]["fits"]:
+            print(
+                f"#{fit['rank']} {fit['family']:<10} "
+                f"AIC={fit['aic']:.2f} BIC={fit['bic']:.2f} "
+                f"KS={fit['diagnostics']['ks']['statistic']:.4f}"
+            )
+```
+
+### Sample Summary & Observed Ranking
+
+| Column | `n` | Mean | Median | Std. Dev. | Min | Q1 | Q3 | Max |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`measurement`** | `500` | `10.1003` | `9.9429` | `2.4715` | `2.0358` | `8.4588` | `11.7948` | `18.7115` |
+
+| Rank | Family | AIC | $\Delta\text{AIC}$ | Akaike Weight | BIC | KS ($D$) | CvM ($W^2$) | Free Params | Estimated Parameters |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **1** | **`t`** | **2325.56** | **0.00** | **50.4%** | 2338.21 | **0.0295** | **0.0560** | 3 | `df=16.3954`, `loc=10.0792`, `scale=2.3135` |
+| 2 | **`norm`** | 2326.75 | 1.19 | 27.8% | **2335.18** | 0.0309 | 0.0587 | 2 | `loc=10.1003`, `scale=2.4690` |
+| 3 | `logistic` | 2327.24 | 1.68 | 21.8% | 2335.67 | 0.0307 | 0.1008 | 2 | `loc=10.0640`, `scale=1.3945` |
+| 4 | `laplace` | 2368.26 | 42.70 | <0.1% | 2376.69 | 0.0691 | 0.5531 | 2 | `loc=9.9429`, `scale=1.9564` |
+| 5 | `gumbel_r` | 2393.04 | 67.48 | <0.1% | 2401.47 | 0.0709 | 0.7341 | 2 | `loc=8.8841`, `scale=2.4332` |
+| 6 | `uniform` | 2817.96 | 492.39 | <0.1% | 2826.38 | 0.2453 | 11.3885 | 2 | `loc=2.0358`, `scale=16.6757` |
+
+> [!NOTE]
+> **Interpreting finite-sample recovery:** `norm` recovers the true generator accurately via closed-form MLE (`loc = 10.1003` vs. `10.0`, `scale = 2.4690` vs. `2.5`, `KS = 0.0309`) and ranks **#1 by BIC (`2335.18`)**, while Student's `t` (with high degrees of freedom `df = 16.40`, approaching the Gaussian limit) sits within $\Delta\text{AIC} = 1.19$. Heavy-tailed `laplace`, skewed `gumbel_r`, and bounded `uniform` are decisively separated ($\Delta\text{AIC} \ge 42.70$).
+
+### Diagnostic Figures — Synthetic Known Normal
+
+#### Comparative Density (`density.png`)
+
+![Synthetic Normal Comparative Density](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/synthetic_normal/density.png)
+
+*Histogram and marginal rug overlaid with the top five symmetric and skewed candidates; `norm`, `t`, and `logistic` track the bell-shaped bulk closely while `laplace` over-peaks at the center.*
+
+#### Empirical CDF & Residual Deviation (`cumulative.png`)
+
+![Synthetic Normal Cumulative Distribution](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/synthetic_normal/cumulative.png)
+
+*Empirical step CDF with its 95% DKW confidence band and bottom residual panel confirming tight uniform agreement (`D_KS = 0.0309` for `norm`).*
+
+---
+
 ## Supported Families (56 Distributions)
 
 `fitcdf` ships a versioned catalog of **56 univariate distributions** (`44` continuous and `12` discrete), organized by mathematical support and data nature:
@@ -520,13 +598,16 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 
 ### Five Estimation Methods
 
-| Method | Identifier | Description |
-| :--- | :--- | :--- |
-| **Maximum Likelihood** | `mle` | Closed-form analytic MLE where available; bounded multi-start numerical log-likelihood maximization and discrete integer profile/coordinate ascent otherwise. |
-| **Method of Moments** | `moments` | Matches theoretical moments (mean, variance, skewness, kurtosis) to empirical sample moments. |
-| **Quantile Matching** | `quantiles` | Minimizes squared discrepancies between empirical and theoretical quantiles across symmetric probability grids. |
-| **Minimum Distance** | `distance` | Minimizes empirical-to-theoretical CDF distance (Cramér–von Mises / Kolmogorov objectives). |
-| **Maximum Product of Spacings** | `spacings` | Maximizes the geometric mean of CDF spacings between ordered continuous observations (Cheng & Amin). |
+| Method | Identifier | Applicability | Description |
+| :--- | :--- | :--- | :--- |
+| **Maximum Likelihood** | `mle` | Continuous & Discrete | Closed-form analytic MLE where available; bounded multi-start numerical log-likelihood maximization and discrete integer profile/coordinate ascent otherwise. |
+| **Method of Moments** | `moments` | Continuous only (excludes `cauchy`, `halfcauchy`) | Matches theoretical moments (mean, variance, skewness, kurtosis) to empirical sample moments. Returns `method_unavailable` on discrete families and families without finite moments. |
+| **Quantile Matching** | `quantiles` | Continuous only | Minimizes squared discrepancies between empirical and theoretical quantiles across symmetric probability grids. Returns `method_unavailable` on discrete families. |
+| **Minimum Distance** | `distance` | Continuous only | Minimizes empirical-to-theoretical CDF distance (Cramér–von Mises / Kolmogorov objectives). Returns `method_unavailable` on discrete families. |
+| **Maximum Product of Spacings** | `spacings` | Continuous only (no ties) | Maximizes the geometric mean of CDF spacings between ordered continuous observations (Cheng & Amin). Returns `incompatible` on discrete families or samples with ties. |
+
+> [!NOTE]
+> **Default location (`loc`) convention:** Real-line families (`norm`, `laplace`, `logistic`, `cauchy`, `t`, `gumbel_r`, `gumbel_l`, `genextreme`, `skewnorm`, etc.) and `uniform` estimate `loc` freely by default. Standard positive-support continuous families (`gamma`, `expon`, `weibull_min`, `lognorm`, `rayleigh`, `invgauss`, etc.) fix `loc = 0` by default; pass explicit `bounds={family: {"loc": (low, high)}}` to estimate a shifted threshold `loc`.
 
 ### Goodness-of-Fit & Uncertainty Diagnostics
 
@@ -534,7 +615,7 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 - **Empirical Distribution Discrepancies:** Kolmogorov–Smirnov ($D$), Cramér–von Mises ($W^2$), Anderson–Darling ($A^2$), and binned Pearson Chi-Square ($\chi^2$).
 - **Multi-Metric Rank Consensus:** When multiple metrics (or `metrics="all"`) are requested, `fitcdf` ranks each evaluable metric independently and aggregates ordinal positions into a deterministic rank-based consensus (prioritizing complete coverage and listing any missing or unavailable metrics explicitly without combining incompatible raw scales).
 - **Simultaneous Confidence Envelope:** 95% Dvoretzky–Kiefer–Wolfowitz (DKW) band on ECDF and P-P diagnostic plots.
-- **Bootstrap Calibration & Uncertainty:** Optional parametric goodness-of-fit bootstrap replicates (`gof_replicates`) and nonparametric percentile bootstrap intervals via `resample_parameter_uncertainty`.
+- **Bootstrap Calibration & Uncertainty:** Passing `gof_replicates > 0` runs parametric goodness-of-fit bootstrap with refitting in each replicate and stores calibrated p-values under `attempt["diagnostics"]["bootstrap"]` (`ks_p_value`, `cvm_p_value`, `ad_p_value`, `valid_replicates`). Nonparametric percentile bootstrap intervals are available via `resample_parameter_uncertainty`.
 
 ---
 
