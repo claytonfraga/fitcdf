@@ -13,12 +13,14 @@ artifacts to ``./fit_results_normal_demo/``, and removes the temporary CSV on ex
 
 Examples:
     python examples/use_library.py
+    python examples/use_library.py --plot-top-k 4
     python examples/use_library.py --metrics ks
     python examples/use_library.py --metrics aic ks ad
     python examples/use_library.py --metrics all
     python examples/use_library.py --input my_data/sales.csv --column amount
     python examples/use_library.py --input my_data --file sales.csv \\
-        --column amount --results my_outputs --families lognorm gamma norm --metrics all
+        --column amount --results my_outputs \\
+        --families lognorm gamma norm --metrics all --plot-top-k 4
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ DEMO_DATASET_FILENAME = "normal_demo.csv"
 DEFAULT_COLUMN_NAME = "value"
 DEFAULT_FAMILIES = ("lognorm", "gamma", "norm")
 DEFAULT_METRICS = ("aic",)
+EXAMPLE_PLOT_TOP_K = 4
 METRIC_CHOICES = ("all", "aic", "aicc", "bic", "ks", "cvm", "ad", "chi_square")
 METRIC_DISPLAY_NAMES: dict[str, str] = {
     "aic": "AIC",
@@ -240,6 +243,7 @@ def run_default_directory_usage(
     file_name: str | None,
     families: Sequence[str],
     metrics: str | Sequence[str] = DEFAULT_METRICS,
+    plot_top_k: int = EXAMPLE_PLOT_TOP_K,
 ) -> dict[str, Any]:
     """Usage 1: analyze a CSV or folder without results_dir (./fit_results_<dataset_name>)."""
     selected_metrics = resolve_selected_metrics(metrics)
@@ -251,6 +255,7 @@ def run_default_directory_usage(
         data_type="continuous",
         method="mle",
         metrics=selected_metrics,
+        plot_top_k=plot_top_k,
         seed=DEMO_SEED,
         timeout=30,
         workers=1,
@@ -277,6 +282,7 @@ def run_explicit_directory_usage(
     results_dir: Path,
     families: Sequence[str],
     metrics: str | Sequence[str] = DEFAULT_METRICS,
+    plot_top_k: int = EXAMPLE_PLOT_TOP_K,
 ) -> dict[str, Any]:
     """Usage 2: analyze a CSV or folder writing into a user-specified results_dir."""
     selected_metrics = resolve_selected_metrics(metrics)
@@ -289,6 +295,7 @@ def run_explicit_directory_usage(
         data_type="continuous",
         method="mle",
         metrics=selected_metrics,
+        plot_top_k=plot_top_k,
         seed=DEMO_SEED,
         timeout=30,
         workers=1,
@@ -408,6 +415,15 @@ def build_argument_parser() -> argparse.ArgumentParser:
             "rank-based consensus (default: aic)."
         ),
     )
+    parser.add_argument(
+        "--plot-top-k",
+        type=int,
+        default=EXAMPLE_PLOT_TOP_K,
+        help=(
+            "Number of top-ranked fitted distributions overlaid on comparative diagnostic "
+            f"plots (library default: 3; example default: {EXAMPLE_PLOT_TOP_K})."
+        ),
+    )
     return parser
 
 
@@ -436,6 +452,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
                 file_name=None,
                 families=options.families,
                 metrics=selected_metrics,
+                plot_top_k=options.plot_top_k,
             )
             run_explicit_directory_usage(
                 input_path=demo_csv_path,
@@ -444,6 +461,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
                 results_dir=options.results,
                 families=options.families,
                 metrics=selected_metrics,
+                plot_top_k=options.plot_top_k,
             )
     else:
         run_default_directory_usage(
@@ -452,6 +470,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
             file_name=options.file,
             families=options.families,
             metrics=selected_metrics,
+            plot_top_k=options.plot_top_k,
         )
         run_explicit_directory_usage(
             input_path=options.input,
@@ -460,6 +479,7 @@ def main(arguments: Sequence[str] | None = None) -> None:
             results_dir=options.results,
             families=options.families,
             metrics=selected_metrics,
+            plot_top_k=options.plot_top_k,
         )
 
     run_in_memory_and_plotting_usage(

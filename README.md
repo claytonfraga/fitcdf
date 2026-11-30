@@ -1,6 +1,6 @@
 # fitcdf
 
-[![Version](https://img.shields.io/badge/version-0.6.4-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.6.5-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Catalog](https://img.shields.io/badge/catalog-56%20distributions-009E73.svg)](#supported-families-56-distributions)
 [![Typing](https://img.shields.io/badge/typing-PEP%20561%20typed-56B4E9.svg)](https://github.com/claytonfraga/fitcdf/blob/main/src/fitcdf/py.typed)
@@ -49,6 +49,7 @@ python -c "import fitcdf; print(fitcdf.__version__, fitcdf.catalog_snapshot()['t
 - **Target columns:** declare the numeric columns to evaluate explicitly via `columns=["col_a", "col_b"]`. Column names never trigger domain-specific assumptions, and missing or non-finite rows are never silently dropped.
 - **Output directory:** pass `results_dir="path/to/output"` to choose where artifacts are saved. When `results_dir` is omitted (and `save_artifacts=True`, the default), `fitcdf` automatically creates `<cwd>/fit_results_<dataset_name>/` and writes each run into a unique timestamped subfolder so previous runs are never overwritten.
 - **Ranking metrics:** by default candidates are ranked by `aic`. Pass `metrics` to rank by any single metric (`"aic"`, `"aicc"`, `"bic"`, `"ks"`, `"cvm"`, `"ad"`, `"chi_square"`), a custom subset (e.g., `["aic", "ks", "ad"]`), or `"all"` for rank-based consensus across all evaluable metrics.
+- **Comparative plot curves:** by default comparative diagnostic plots overlay the top `3` ranked distributions (`plot_top_k=3`). Pass `plot_top_k=k` (any positive integer, e.g. `plot_top_k=4`) to `analyze_dataset` to customize how many ranked curves are drawn.
 - **Parallelism:** protect script entry points with `if __name__ == "__main__":` whenever setting `workers > 1`.
 
 ```python
@@ -79,6 +80,7 @@ def main() -> None:
         data_type="continuous",
         method="mle",
         criterion="aic",
+        plot_top_k=4,
         seed=20261028,
         workers=1,
     )
@@ -189,17 +191,18 @@ A complete runnable example script (`examples/use_library.py`) is available in t
 
 ```bash
 python examples/use_library.py
+python examples/use_library.py --plot-top-k 4
 python examples/use_library.py --metrics ks
 python examples/use_library.py --metrics aic ks ad
 python examples/use_library.py --metrics all
-python examples/use_library.py --input path/to/measurements.csv --column duration_ms --metrics all
+python examples/use_library.py --input path/to/measurements.csv --column duration_ms --metrics all --plot-top-k 4
 ```
 
 ### Public API Overview
 
 | Function | Purpose | Primary Arguments | Return Value |
 | :--- | :--- | :--- | :--- |
-| `analyze_dataset` | End-to-end CSV loading, fitting, ranking, and artifact persistence | `path`, `columns`, `file_name`, `results_dir`, `families`, `data_type`, `method`, `criterion`, `metrics` | Dict with per-column status (`"analyzed"`, `"invalid_data"`, `"constant"`, `"insufficient"`, `"non_numeric"`, `"no_eligible_fit"`), `"comparison"` (present when `"analyzed"`), and `"artifacts"` (`directory`, `manifest`, `features[col]`) |
+| `analyze_dataset` | End-to-end CSV loading, fitting, ranking, and artifact persistence | `path`, `columns`, `file_name`, `results_dir`, `plot_top_k` (default `3`), `families`, `data_type`, `method`, `criterion`, `metrics` | Dict with per-column status (`"analyzed"`, `"invalid_data"`, `"constant"`, `"insufficient"`, `"non_numeric"`, `"no_eligible_fit"`), `"comparison"` (present when `"analyzed"`), and `"artifacts"` (`directory`, `manifest`, `features[col]`) |
 | `compare_distributions` | In-memory univariate fitting, diagnostics, and ranking | `observations`, `families`, `data_type`, `method`, `criterion`, `metrics`, `workers`, `gof_replicates`, `bounds` | Comparison dict (`attempts`, `rankings`, `configuration`) |
 | `plot_distributions` | Selective multi-family PDF/PMF, CDF, and combined panel rendering | `observations`, `feature_name`, `comparison_or_type`, `attempts_or_families`, `results_dir`, `image_format` | Dict with root keys `directory`, `files` (`pdf`, `cdf`, `pdf_cdf`, `parameters`, `plot`), `plotted`, `failed`, `ks_analysis`, `success` |
 | `catalog_snapshot` / `list_available_families` / `get_distribution` | Inspect catalog metadata, parameter semantics, and frozen evaluators | Optional `data_type` or family `identifier` | Catalog metadata dict, family specs, or distribution instance |
@@ -274,6 +277,7 @@ report = analyze_dataset(
     ],
     method="mle",
     criterion="aic",
+    plot_top_k=4,
     seed=20261028,
     workers=1,
 )
@@ -324,7 +328,7 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 
 ![NIST Weibull Comparative Density](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/density.png)
 
-*Freedman–Diaconis histogram and marginal rug overlaid with the top five fitted densities; the Weibull/Rayleigh cluster matches both the mode near `0.7` and the right-skewed decay, while `gamma` shifts the peak too far left.*
+*Freedman–Diaconis histogram and marginal rug overlaid with the top four fitted densities (`plot_top_k=4`); the Weibull/Rayleigh cluster matches both the mode near `0.7` and the right-skewed decay.*
 
 #### Empirical CDF & Residual Deviation (`cumulative.png`)
 
@@ -342,7 +346,7 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 
 ![NIST Weibull P-P Diagnostics](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_weibull/probabilities.png)
 
-*Classical P-P plot with the 95% DKW band (left) and detrended P-P residuals (right), highlighting central probability-mass agreement and exposing the S-shaped misfit of `gamma`.*
+*Classical P-P plot with the 95% DKW band (left) and detrended P-P residuals (right), highlighting central probability-mass agreement across the top four candidates.*
 
 #### Log-Scale Survival Function (`survival.png`)
 
@@ -403,6 +407,7 @@ report = analyze_dataset(
     ],
     method="mle",
     criterion="aic",
+    plot_top_k=4,
     seed=20261028,
     workers=1,
 )
@@ -454,13 +459,13 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 
 ![NIST Lognormal Comparative Density](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/density.png)
 
-*Right-skewed empirical histogram (`skewness = 2.34`, `excess kurtosis = 6.14`) overlaid with the top five skewed candidates, capturing both the sharp lower concentration and the long right tail up to `1568.3`.*
+*Right-skewed empirical histogram (`skewness = 2.34`, `excess kurtosis = 6.14`) overlaid with the top four skewed candidates (`plot_top_k=4`), capturing both the sharp lower concentration and the long right tail up to `1568.3`.*
 
 #### Empirical CDF & Residual Deviation (`cumulative.png`)
 
 ![NIST Lognormal Cumulative Distribution](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/cumulative.png)
 
-*Step ECDF with its wider small-sample 95% DKW confidence band ($\pm 0.215$), showing all top five skewed models staying close to the zero-residual line (`D_KS = 0.0579` for `weibull_2p_left_trunc`, `0.0677` for `lognorm`).*
+*Step ECDF with its wider small-sample 95% DKW confidence band ($\pm 0.215$), showing all top four skewed models staying close to the zero-residual line (`D_KS = 0.0579` for `weibull_2p_left_trunc`, `0.0677` for `lognorm`).*
 
 #### Quantile-Quantile Diagnostic (`quantiles.png`)
 
@@ -484,7 +489,7 @@ rank;distribution_name;family;data_type;method;status;eligible;criterion;score;d
 
 ![NIST Lognormal Standalone PDF](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/nist_lognormal/pdf.png)
 
-*Standalone comparative PDF panel summarizing the five highest-ranked skewed candidates.*
+*Standalone comparative PDF panel summarizing the four highest-ranked skewed candidates.*
 
 #### Standalone Comparative CDF (`cdf.png`)
 
@@ -534,6 +539,7 @@ with tempfile.TemporaryDirectory() as tmp_dir:
         data_type="continuous",
         method="mle",
         criterion="aic",
+        plot_top_k=4,
         seed=20261028,
         workers=1,
     )
@@ -571,7 +577,7 @@ with tempfile.TemporaryDirectory() as tmp_dir:
 
 ![Synthetic Normal Comparative Density](https://raw.githubusercontent.com/claytonfraga/fitcdf/main/docs/case_studies/synthetic_normal/density.png)
 
-*Histogram and marginal rug overlaid with the top five symmetric and skewed candidates; `norm`, `t`, and `logistic` track the bell-shaped bulk closely while `laplace` over-peaks at the center.*
+*Histogram and marginal rug overlaid with the top four symmetric candidates (`plot_top_k=4`); `norm`, `t`, and `logistic` track the bell-shaped bulk closely while `laplace` over-peaks at the center.*
 
 #### Empirical CDF & Residual Deviation (`cumulative.png`)
 

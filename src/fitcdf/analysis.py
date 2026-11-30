@@ -31,6 +31,7 @@ def analyze_dataset(
     file_name: str | None = None,
     results_dir: str | Path | None = None,
     save_artifacts: bool = True,
+    plot_top_k: int = 3,
     metrics: str | Sequence[str] | None = None,
     progress: Callable[[str], None] | None = None,
     attempt_progress: Callable[[int, int, dict[str, Any]], None] | None = None,
@@ -58,6 +59,8 @@ def analyze_dataset(
         comparison_options.get("alternative_ks_tolerance", 0.01),
     )
     normalize_metrics(metrics, criterion=comparison_options.get("criterion", "aic"))
+    if isinstance(plot_top_k, bool) or not isinstance(plot_top_k, int) or plot_top_k < 1:
+        raise ValueError(f"plot_top_k must be a positive integer (>= 1), got {plot_top_k!r}.")
     if columns is None or isinstance(columns, str):
         raise ValueError(
             "Explicitly provide 'columns' as a non-empty collection of column names, not a string."
@@ -182,6 +185,8 @@ def analyze_dataset(
         target_results_dir = resolve_results_directory(resolved_path, results_dir)
         if stage_progress is not None:
             stage_progress("reports", str(target_results_dir))
-        report["artifacts"] = reports_module.save_reports(report, samples, target_results_dir)
+        report["artifacts"] = reports_module.save_reports(
+            report, samples, target_results_dir, plot_top_k=plot_top_k
+        )
 
     return report

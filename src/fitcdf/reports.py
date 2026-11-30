@@ -31,9 +31,20 @@ __all__ = [
     "style_axis",
     "configure_figure",
     "summarize_header",
+    "DEFAULT_PLOT_TOP_K",
     "MODEL_PALETTE",
     "LINE_STYLES",
 ]
+
+DEFAULT_PLOT_TOP_K: int = 3
+
+
+def validate_plot_top_k(plot_top_k: int) -> int:
+    """Validate that plot_top_k is a positive integer (>= 1)."""
+    if isinstance(plot_top_k, bool) or not isinstance(plot_top_k, int) or plot_top_k < 1:
+        raise ValueError(f"plot_top_k must be a positive integer (>= 1), got {plot_top_k!r}.")
+    return int(plot_top_k)
+
 
 MODEL_PALETTE: tuple[str, ...] = (
     "#0072B2",
@@ -624,8 +635,11 @@ def generate_plots(
     feature_name: str,
     observations: Any,
     comparison: dict[str, Any],
+    *,
+    plot_top_k: int = DEFAULT_PLOT_TOP_K,
 ) -> dict[str, str]:
-    """Generate all 9 publication-grade diagnostic PNG plots (200 DPI, Okabe-Ito)."""
+    """Generate all 7 publication-grade diagnostic PNG plots (200 DPI, Okabe-Ito)."""
+    resolved_top_k = validate_plot_top_k(plot_top_k)
     output_dir = Path(feature_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -878,7 +892,7 @@ def generate_plots(
     smallest_ks = float("inf")
     ks_highlight: tuple[dict[str, Any], str] | None = None
     for group in rankings:
-        top_fits = group.get("fits", [])[:5]
+        top_fits = group.get("fits", [])[:resolved_top_k]
         criterion = group.get("criterion", "aic")
         best_score = _resolve_fit_score(top_fits[0], criterion) if top_fits else None
         group_method = group.get("method", "mle")
@@ -905,7 +919,7 @@ def generate_plots(
                             color=color,
                             linewidth=1.5,
                             label=legend_label,
-                            zorder=3 + (5 - position),
+                            zorder=3 + max(0, resolved_top_k - position),
                         )
                     else:
                         target_axis.plot(
@@ -915,7 +929,7 @@ def generate_plots(
                             color=color,
                             linewidth=1.8,
                             label=legend_label,
-                            zorder=3 + (5 - position),
+                            zorder=3 + max(0, resolved_top_k - position),
                         )
 
                     cdf_grid = frozen_model.cdf(evaluation_grid)
@@ -979,7 +993,7 @@ def generate_plots(
                             markeredgewidth=0.5,
                             alpha=0.92 if position == 1 else 0.78,
                             label=legend_label,
-                            zorder=3 + (5 - position),
+                            zorder=3 + max(0, resolved_top_k - position),
                         )
                     pp_axis.plot(
                         sample_cdf,
@@ -1816,11 +1830,14 @@ def save_reports(
     report: dict[str, Any],
     samples: dict[str, Any],
     destination: str | Path,
+    *,
+    plot_top_k: int = DEFAULT_PLOT_TOP_K,
 ) -> dict[str, Any]:
     """Persist a timestamped, non-overwriting report directory with all per-feature artifacts."""
     from fitcdf.exclusive_plots import generate_exclusive_plots
     from fitcdf.model_selection import evaluate_alternatives
 
+    resolved_top_k = validate_plot_top_k(plot_top_k)
     root_dir = Path(destination)
     root_dir.mkdir(parents=True, exist_ok=True)
     run_folder_name = f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%S')}-{uuid4().hex[:12]}"
@@ -1843,7 +1860,13 @@ def save_reports(
 
         comparison = column_result.get("comparison")
         if isinstance(comparison, dict) and comparison:
-            plots = generate_plots(feature_dir, feature_name, observations, comparison)
+            plots = generate_plots(
+                feature_dir,
+                feature_name,
+                observations,
+                comparison,
+                plot_top_k=resolved_top_k,
+            )
             for group in comparison.get("rankings", []):
                 selection = group.get("selection")
                 if selection is None:

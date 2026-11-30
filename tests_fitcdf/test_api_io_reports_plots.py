@@ -65,8 +65,8 @@ EXPECTED_SEVEN_PLOTS = {
 
 
 def test_public_api_facade_and_isolated_imports() -> None:
-    """Public fitcdf facade exposes exact v0.6.4 symbols with zero forbidden modules loaded."""
-    assert fitcdf.__version__ == "0.6.4"
+    """Public fitcdf facade exposes exact v0.6.5 symbols with zero forbidden modules loaded."""
+    assert fitcdf.__version__ == "0.6.5"
     expected_symbols = {
         "__version__",
         "SELECTABLE_METRICS",
@@ -844,3 +844,61 @@ def test_exclusive_plots_helpers_and_csv_generation(tmp_path: Path) -> None:
     assert len(loaded_a) == 1
     assert loaded_a[0]["method"] == "mle"
     assert loaded_m == []
+
+
+def test_plot_top_k_default_and_configuration(tmp_path: Path) -> None:
+    """plot_top_k defaults to 3, supports custom values, and rejects invalid inputs."""
+    import inspect
+
+    from fitcdf.reports import DEFAULT_PLOT_TOP_K, generate_plots, save_reports
+
+    assert DEFAULT_PLOT_TOP_K == 3
+    assert inspect.signature(fitcdf.analyze_dataset).parameters["plot_top_k"].default == 3
+    assert inspect.signature(save_reports).parameters["plot_top_k"].default == 3
+    assert inspect.signature(generate_plots).parameters["plot_top_k"].default == 3
+
+    rng = np.random.default_rng(20261028)
+    values = rng.normal(loc=10.0, scale=2.5, size=80)
+    csv_path = tmp_path / "top_k_sample.csv"
+    csv_path.write_text(
+        "value\n" + "\n".join(f"{val:.6f}" for val in values) + "\n",
+        encoding="utf-8",
+    )
+
+    for invalid_k in (0, -2, True, False, 2.5):
+        with pytest.raises(ValueError, match="plot_top_k"):
+            fitcdf.analyze_dataset(
+                csv_path,
+                columns=["value"],
+                results_dir=tmp_path / "invalid",
+                families=["norm", "logistic"],
+                data_type="continuous",
+                method="mle",
+                plot_top_k=invalid_k,  # type: ignore[arg-type]
+                workers=1,
+            )
+
+    default_run = fitcdf.analyze_dataset(
+        csv_path,
+        columns=["value"],
+        results_dir=tmp_path / "default_k",
+        families=["norm", "logistic", "laplace", "gumbel_r", "uniform"],
+        data_type="continuous",
+        method="mle",
+        workers=1,
+    )
+    custom_run = fitcdf.analyze_dataset(
+        csv_path,
+        columns=["value"],
+        results_dir=tmp_path / "custom_k4",
+        families=["norm", "logistic", "laplace", "gumbel_r", "uniform"],
+        data_type="continuous",
+        method="mle",
+        plot_top_k=4,
+        workers=1,
+    )
+    default_dir = Path(default_run["artifacts"]["features"]["value"])
+    custom_dir = Path(custom_run["artifacts"]["features"]["value"])
+    assert (default_dir / "density.png").is_file()
+    assert (custom_dir / "density.png").is_file()
+    assert (default_dir / "density.png").read_bytes() != (custom_dir / "density.png").read_bytes()
