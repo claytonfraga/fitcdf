@@ -402,10 +402,97 @@ def test_shifted_positive_families_with_explicit_loc_bounds(
     # When fitting with explicit free loc bounds
     result = fit_family(family_id, observations, method="mle", bounds={"loc": loc_bounds})
 
-    # Then loc is recovered near 5.0 with tight KS discrepancy
+    # Then loc is recovered near 5.0 with tight KS discrepancy and no fixed-loc warning
     assert result["status"] == "fitted"
     assert math.isclose(result["parameters"]["loc"], 5.0, abs_tol=0.6)
     assert result["diagnostics"]["ks"]["statistic"] < 0.06
+    assert not any("Fixed location parameter" in msg for msg in result["warnings"])
+
+
+@pytest.mark.parametrize(
+    ("family_id", "true_params"),
+    [
+        ("expon", {"loc": 5.0, "scale": 1.0}),
+        ("gamma", {"a": 2.0, "loc": 5.0, "scale": 1.0}),
+        ("weibull_min", {"c": 2.0, "loc": 5.0, "scale": 1.0}),
+        ("lognorm", {"s": 0.5, "loc": 5.0, "scale": 1.0}),
+    ],
+)
+def test_shifted_positive_families_emit_fixed_loc_warning_without_bounds(
+    family_id: str,
+    true_params: dict[str, float],
+) -> None:
+    """Default fixed loc=0 on shifted positive samples emits an actionable bounds warning."""
+    # Given a shifted positive sample (loc=5.0)
+    dist = get_distribution(family_id)
+    observations = [float(v) for v in dist.rvs(size=400, random_state=20261201, **true_params)]
+
+    # When fitting with default bounds (fixed loc=0)
+    default_comp = compare_distributions(
+        observations,
+        families=[family_id],
+        data_type="continuous",
+        method="mle",
+        workers=1,
+    )
+    attempt = default_comp["attempts"][0]
+
+    # Then status remains fitted and an actionable fixed-loc warning is recorded
+    assert attempt["status"] == "fitted"
+    assert attempt["parameters"]["loc"] == 0.0
+    assert any(
+        "Fixed location parameter loc=0" in msg and f"'{family_id}': {{'loc':" in msg
+        for msg in attempt["warnings"]
+    )
+
+    # When freeing loc explicitly via bounds={family: {"loc": (0.0, 10.0)}}
+    bounded_comp = compare_distributions(
+        observations,
+        families=[family_id],
+        data_type="continuous",
+        method="mle",
+        bounds={family_id: {"loc": (0.0, 10.0)}},
+        workers=1,
+    )
+    bounded_attempt = bounded_comp["attempts"][0]
+
+    # Then the warning disappears and KS improves sharply
+    assert bounded_attempt["status"] == "fitted"
+    assert not any("Fixed location parameter" in msg for msg in bounded_attempt["warnings"])
+    assert bounded_attempt["diagnostics"]["ks"]["statistic"] < 0.06
+
+
+@pytest.mark.parametrize(
+    ("family_id", "true_params"),
+    [
+        ("expon", {"loc": 0.0, "scale": 2.0}),
+        ("gamma", {"a": 2.0, "loc": 0.0, "scale": 1.5}),
+        ("weibull_min", {"c": 2.0, "loc": 0.0, "scale": 1.0}),
+        ("lognorm", {"s": 0.6, "loc": 0.0, "scale": 1.5}),
+    ],
+)
+def test_unshifted_positive_families_do_not_emit_false_positive_loc_warning(
+    family_id: str,
+    true_params: dict[str, float],
+) -> None:
+    """Samples genuinely anchored at loc=0 must not trigger the fixed-loc shift warning."""
+    dist = get_distribution(family_id)
+    observations = [float(v) for v in dist.rvs(size=400, random_state=20261202, **true_params)]
+    result = fit_family(family_id, observations, method="mle")
+    assert result["status"] == "fitted"
+    assert not any("Fixed location parameter" in msg for msg in result["warnings"])
+
+
+def test_fixed_loc_shift_warning_helper_edge_cases() -> None:
+    """Helper guards return None cleanly for free loc, empty, unshifted, or constant samples."""
+    from fitcdf.estimators import _check_fixed_loc_shift_warning
+
+    assert _check_fixed_loc_shift_warning("norm", np.array([1.0, 2.0]), {}, None) is None
+    assert _check_fixed_loc_shift_warning("expon", np.array([]), {"loc": 0.0}, None) is None
+    assert _check_fixed_loc_shift_warning("expon", np.array([0.0, 1.0]), {"loc": 0.0}, None) is None
+    assert _check_fixed_loc_shift_warning("expon", np.array([5.0, 5.0]), {"loc": 0.0}, None) is None
+    msg = _check_fixed_loc_shift_warning("expon", np.array([10.0, 11.0, 12.0]), {"loc": 0.0}, None)
+    assert msg is not None and "Fixed location parameter loc=0" in msg
 
 
 # ---------------------------------------------------------------------------

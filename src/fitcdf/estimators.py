@@ -1189,6 +1189,45 @@ def _build_non_fitted_attempt(
     }
 
 
+def _check_fixed_loc_shift_warning(
+    family_id: str,
+    sample: np.ndarray,
+    fixed_parameters: dict[str, float],
+    diagnostics_report: dict[str, Any] | None,
+) -> str | None:
+    """Warn when a fixed location parameter lies far below the observed sample support."""
+    if "loc" not in fixed_parameters or sample.size == 0:
+        return None
+    loc_value = float(fixed_parameters["loc"])
+    sample_min = float(np.min(sample))
+    shift = sample_min - loc_value
+    if shift <= 0.0:
+        return None
+    sample_std = float(np.std(sample))
+    if sample_std <= 0.0:
+        return None
+    standardized_shift = shift / sample_std
+    ks_block = (diagnostics_report or {}).get("ks") or {}
+    ks_raw = ks_block.get("statistic")
+    ks_stat = (
+        float(ks_raw)
+        if isinstance(ks_raw, (int, float))
+        and not isinstance(ks_raw, bool)
+        and math.isfinite(ks_raw)
+        else None
+    )
+    if standardized_shift > 0.5 and (
+        (ks_stat is not None and ks_stat >= 0.05) or standardized_shift > 2.0
+    ):
+        ks_suffix = f" (KS = {ks_stat:.4f})" if ks_stat is not None else ""
+        return (
+            f"Fixed location parameter loc={loc_value:g} lies well below min(x)={sample_min:.6g}"
+            f"{ks_suffix}. If the data are shifted above {loc_value:g}, pass explicit bounds "
+            f"such as bounds={{{family_id!r}: {{'loc': ({loc_value:g}, {sample_min:.6g})}}}}."
+        )
+    return None
+
+
 def fit_family(
     family_identifier: str,
     observations: Any,
@@ -1909,6 +1948,13 @@ def fit_family(
         free_parameter_count=free_parameter_count,
         progress_callback=lambda event: notify(**event),
     )
+
+    if status == "fitted":
+        shift_warning = _check_fixed_loc_shift_warning(
+            family_id, sample, fixed_parameters, diagnostics_report
+        )
+        if shift_warning is not None:
+            warnings_list.append(shift_warning)
 
     return {
         "family": family_id,
