@@ -5,15 +5,21 @@
 [![Catalog](https://img.shields.io/badge/catalog-56%20distributions-009E73.svg)](#supported-families-56-distributions)
 [![Typing](https://img.shields.io/badge/typing-PEP%20561%20typed-56B4E9.svg)](https://github.com/claytonfraga/fitcdf/blob/main/src/fitcdf/py.typed)
 
-**Python library for domain-agnostic tabular analysis and univariate probability distribution fitting.**
+Python library for domain-agnostic tabular analysis and univariate probability distribution fitting.
 
-Given a sample of numeric observations (from CSV columns or in-memory arrays), `fitcdf` answers a central question in quantitative analysis: **which probability distribution best describes the observed data, and with what parameter estimates?** A probability distribution defines the probable occurrence of a random variable over its admissible support, and in most empirical studies its parameters are unknown *a priori* and must be estimated from sample data (Thomopoulos, 2017; Balakrishnan & Nevzorov, 2003).
+### Overview
 
-**What is goodness-of-fit?** Goodness-of-fit measures how closely a candidate theoretical probability distribution agrees with the observed empirical sample (NIST/SEMATECH, 2012). Because no single number captures every aspect of distributional agreement, `fitcdf` evaluates goodness-of-fit through complementary lenses: information criteria (`AIC`, `AICc`, `BIC`), empirical-to-theoretical distribution discrepancies (`Kolmogorov–Smirnov`, `Cramér–von Mises`, `Anderson–Darling`, and `Chi-Square`), optional parametric bootstrap calibration, and publication-grade diagnostic plots (PDF/PMF, ECDF, Q-Q, P-P, and log-scale survival).
-
-**Where is distribution fitting useful?** Identifying an appropriate probability model is a foundational step across quantitative disciplines — enabling quantile and tail-risk estimation, reliability and lifetime modeling, stochastic simulation, quality control, and forecasting in engineering, management science, market research, economics, physics, chemistry, social sciences (Thomopoulos, 2017; Balakrishnan & Nevzorov, 2003; NIST/SEMATECH, 2012), and applied biometry and forest growth-and-yield modeling (e.g., diametric distribution modeling with truncated Weibull laws; Fraga Filho, 2016).
+Given a sample of numeric observations (from CSV columns or in-memory arrays), `fitcdf` answers a central question in quantitative analysis: which probability distribution best describes the observed data, and with what parameter estimates? A probability distribution defines the probable occurrence of a random variable over its admissible support, and in most empirical studies its parameters are unknown *a priori* and must be estimated from sample data (Thomopoulos, 2017; Balakrishnan & Nevzorov, 2003).
 
 `fitcdf` automates this workflow end to end: it fits continuous and discrete probability distributions, computes goodness-of-fit diagnostics, ranks candidates separately by data nature (`continuous` vs. `discrete`) and estimation method, and persists Markdown reports, JSON payloads, CSV tables, and high-resolution PNG diagnostic figures. Every distribution, estimator, diagnostic, and ranking rule is implemented directly in `fitcdf`'s self-contained statistical core.
+
+### What Is Goodness-of-Fit?
+
+Goodness-of-fit measures how closely a candidate theoretical probability distribution agrees with the observed empirical sample (NIST/SEMATECH, 2012). Because no single number captures every aspect of distributional agreement, `fitcdf` evaluates goodness-of-fit through complementary lenses: information criteria (`AIC`, `AICc`, `BIC`), empirical-to-theoretical distribution discrepancies (`Kolmogorov–Smirnov`, `Cramér–von Mises`, `Anderson–Darling`, and `Chi-Square`), optional parametric bootstrap calibration, and publication-grade diagnostic plots (PDF/PMF, ECDF, Q-Q, P-P, and log-scale survival).
+
+### Multidisciplinary Applications
+
+Identifying an appropriate probability model is a foundational step across quantitative disciplines — enabling quantile and tail-risk estimation, reliability and lifetime modeling, stochastic simulation, quality control, and forecasting in engineering, management science, market research, economics, physics, chemistry, social sciences (Thomopoulos, 2017; Balakrishnan & Nevzorov, 2003; NIST/SEMATECH, 2012), and applied biometry and forest growth-and-yield modeling (e.g., diametric distribution modeling with truncated Weibull laws; Fraga Filho, 2016).
 
 ---
 
