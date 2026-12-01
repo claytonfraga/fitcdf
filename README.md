@@ -646,5 +646,6 @@ The probability definitions, parameterizations, estimation procedures, and diagn
 
 - **Balakrishnan, N., & Nevzorov, V. B. (2003).** *A Primer on Statistical Distributions.* Wiley-Interscience.
 - **Thomopoulos, N. T. (2017).** *Statistical Distributions: Applications and Parameter Estimates.* Springer International Publishing.
+- **Fraga Filho, C. V. (2016).** *Diferentes Níveis de Modelagem para Prognose do Crescimento e da Produção de Eucalipto* [Different Modeling Levels for Eucalyptus Growth and Yield Prognosis]. Doctoral thesis, Universidade Federal do Espírito Santo (UFES), Jerônimo Monteiro, Brazil (parameterization of the 2- and 3-parameter left/right-truncated Weibull families and applied distribution modeling). Available at: [UFES Institutional Repository](https://repositorio.ufes.br/entities/publication/a4e2a3f3-8e6d-4df0-a3b0-4f5925a878ba).
 - **NIST/SEMATECH (2012).** *e-Handbook of Statistical Methods.* National Institute of Standards and Technology (source of the `RANDWEIB.DAT` and `LGN2.DAT` benchmark samples).
 - Additional bibliographic references on information criteria, goodness-of-fit diagnostics, and model selection are included inside each generated feature `report.md`.
