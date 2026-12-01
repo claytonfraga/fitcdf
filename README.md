@@ -1,6 +1,6 @@
 # fitcdf
 
-[![Version](https://img.shields.io/badge/version-0.6.8-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.6.9-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Catalog](https://img.shields.io/badge/catalog-56%20distributions-009E73.svg)](#supported-families-56-distributions)
 [![Typing](https://img.shields.io/badge/typing-PEP%20561%20typed-56B4E9.svg)](https://github.com/claytonfraga/fitcdf/blob/main/src/fitcdf/py.typed)
@@ -21,6 +21,7 @@
 - [Case Study 3: Synthetic Known Normal (`Normal(loc=10.0, scale=2.5)`)](#case-study-3-synthetic-known-normal-normalloc100-scale25)
 - [Supported Families (56 Distributions)](#supported-families-56-distributions)
 - [Estimation Methods & Diagnostics](#estimation-methods--diagnostics)
+- [Contributing & Feedback](#contributing--feedback)
 - [References](#references)
 
 ---
@@ -227,16 +228,16 @@ python examples/use_library.py --input examples/data/nist_weibull.csv --column v
 
 ### Public API Overview
 
-| Function | Purpose | Primary Arguments | Return Value |
-| :--- | :--- | :--- | :--- |
-| `analyze_dataset` | End-to-end CSV loading, fitting, ranking, and artifact persistence | `path`, `columns`, `file_name`, `results_dir`, `plot_top_k` (default `3`), `families`, `data_type`, `method`, `criterion`, `metrics`, `bounds` (`{family: {param: (low, high)}}`) | Dict with per-column status (`"analyzed"`, `"invalid_data"`, `"constant"`, `"insufficient"`, `"non_numeric"`, `"no_eligible_fit"`), `"comparison"` (present when `"analyzed"`), and `"artifacts"` (`directory`, `manifest`, `features[col]`) |
-| `compare_distributions` | In-memory univariate fitting, diagnostics, and ranking | `observations`, `families`, `data_type`, `method`, `criterion`, `metrics`, `workers`, `gof_replicates`, `bounds` (`{family: {param: (low, high)}}`) | Comparison dict (`attempts`, `rankings`, `configuration`) |
-| `plot_distributions` | Selective multi-family PDF/PMF, CDF, and combined panel rendering | `observations`, `feature_name`, `comparison_or_type`, `attempts_or_families`, `results_dir`, `image_format` | Dict with root keys `directory`, `files` (`pdf`, `cdf`, `pdf_cdf`, `parameters`, `plot`), `plotted`, `failed`, `ks_analysis`, `success` |
-| `catalog_snapshot` / `list_available_families` / `get_distribution` | Inspect catalog metadata, parameter semantics, and frozen evaluators | Optional `data_type` or family `identifier` | Catalog metadata dict, family specs, or distribution instance |
-| `estimate_parameters` | Direct closed-form estimation for `norm`/`normal`, `expon`/`exponential`, `lognorm`/`lognormal` | `observations`, `family`, `criterion` (`"likelihood"` or `"moments"`) | `InferenceResult` dataclass (`family`, `parameters`, `log_likelihood`, `information_aic`, `information_bic`) |
-| `evaluate_model_adequacy` | One-sample Kolmogorov distance for a fitted `InferenceResult` | `observations`, `model` (`InferenceResult`) | Dict (`kolmogorov_distance`, `p_value`, `note`) |
-| `predict_quantiles` | Evaluate theoretical quantiles for a fitted `InferenceResult` | `model` (`InferenceResult`), `probabilities` (strictly in `(0, 1)`) | Dict mapping probability strings to quantile values |
-| `resample_parameter_uncertainty` | Nonparametric percentile bootstrap 95% intervals for `norm`/`expon`/`lognorm` | `observations`, `family`, `criterion`, `repetitions` (`>= 20`), `seed` | Dict (`intervals`, `valid_repetitions`, `failed_repetitions`, `confidence_level`) |
+| Function | Purpose & Primary Arguments | Return Value |
+| :--- | :--- | :--- |
+| `analyze_dataset` | End-to-end CSV loading, fitting, ranking, and artifact persistence.<br>**Args:** `path`, `columns`, `file_name`, `results_dir`, `plot_top_k` (default `3`), `families`, `data_type`, `method`, `criterion`, `metrics`, `bounds` (`{family: {param: (low, high)}}`). | Dict with per-column `status` (`"analyzed"`, `"invalid_data"`, `"constant"`, `"insufficient"`, `"non_numeric"`, `"no_eligible_fit"`), `"comparison"` (when `"analyzed"`), and `"artifacts"` (`directory`, `manifest`, `features[col]`). |
+| `compare_distributions` | In-memory univariate fitting, diagnostics, and ranking.<br>**Args:** `observations`, `families`, `data_type`, `method`, `criterion`, `metrics`, `workers`, `gof_replicates`, `bounds` (`{family: {param: (low, high)}}`). | Comparison dict with `attempts`, `rankings`, and `configuration`. |
+| `plot_distributions` | Selective multi-family PDF/PMF, CDF, and combined panel rendering.<br>**Args:** `observations`, `feature_name`, `comparison_or_type`, `attempts_or_families`, `results_dir`, `image_format`. | Dict with `directory`, `files` (`pdf`, `cdf`, `pdf_cdf`, `parameters`, `plot`), `plotted`, `failed`, `ks_analysis`, and `success`. |
+| `catalog_snapshot`<br>`list_available_families`<br>`get_distribution` | Inspect catalog metadata, parameter semantics, and frozen evaluators.<br>**Args:** optional `data_type` or family `identifier`. | Catalog metadata dict, family specifications, or distribution instance. |
+| `estimate_parameters` | Direct closed-form estimation for `norm`/`normal`, `expon`/`exponential`, `lognorm`/`lognormal`.<br>**Args:** `observations`, `family`, `criterion` (`"likelihood"` or `"moments"`). | `InferenceResult` dataclass (`family`, `parameters`, `log_likelihood`, `information_aic`, `information_bic`). |
+| `evaluate_model_adequacy` | One-sample Kolmogorov distance for a fitted `InferenceResult`.<br>**Args:** `observations`, `model` (`InferenceResult`). | Dict with `kolmogorov_distance`, `p_value`, and `note`. |
+| `predict_quantiles` | Evaluate theoretical quantiles for a fitted `InferenceResult`.<br>**Args:** `model` (`InferenceResult`), `probabilities` (strictly in `(0, 1)`). | Dict mapping probability strings to quantile values. |
+| `resample_parameter_uncertainty` | Nonparametric percentile bootstrap 95% intervals for `norm`/`expon`/`lognorm`.<br>**Args:** `observations`, `family`, `criterion`, `repetitions` (`>= 20`), `seed`. | Dict with `intervals`, `valid_repetitions`, `failed_repetitions`, and `confidence_level`. |
 
 ---
 
@@ -312,32 +313,34 @@ report = analyze_dataset(
 
 ### Sample Summary & Observed Ranking
 
-| Column | `n` | Mean | Median | Std. Dev. | Min | Q1 | Q3 | Max |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`valor`** | `500` | `0.8991` | `0.8423` | `0.4487` | `0.005674` | `0.5749` | `1.1996` | `2.3209` |
+Sample summary for column **`valor`** (`n = 500`):
 
-| Rank | Family | AIC | $\Delta\text{AIC}$ | Akaike Weight | BIC | KS ($D$) | CvM ($W^2$) | Free Params | Estimated Parameters |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **1** | **`rayleigh`** | **584.76** | **0.00** | **40.5%** | **588.97** | 0.0311 | 0.0874 | 1 | `loc=0.0`, `scale=0.7104` |
-| 2 | `weibull_min` | 585.03 | 0.27 | 35.4% | 593.45 | **0.0234** | **0.0301** | 2 | `c=2.0962`, `loc=0.0`, `scale=1.0138` |
-| 3 | `weibull_2p_left_trunc` | 587.01 | 2.25 | 13.2% | 599.65 | 0.0234 | 0.0301 | 3 | `c=2.0959`, `trunc_left=0.005674`, `scale=1.0138` |
-| 4 | `burr12` | 587.38 | 2.62 | 10.9% | 600.02 | 0.0242 | 0.0321 | 3 | `c=2.1075`, `d=100.0`, `scale=8.9848` |
-| 5 | `gamma` | 613.51 | 28.76 | <0.1% | 621.94 | 0.0514 | 0.3076 | 2 | `a=3.2757`, `loc=0.0`, `scale=0.2745` |
-| 6 | `norm` | 620.45 | 35.69 | <0.1% | 628.87 | 0.0586 | 0.3543 | 2 | `loc=0.8991`, `scale=0.4482` |
-| 7 | `fisk` | 662.01 | 77.26 | <0.1% | 670.44 | 0.0597 | 0.3809 | 2 | `c=2.9506`, `loc=0.0`, `scale=0.8146` |
-| 8 | `lognorm` | 717.57 | 132.81 | <0.1% | 726.00 | 0.0810 | 1.2233 | 2 | `s=0.6449`, `loc=0.0`, `scale=0.7659` |
-| 9 | `expon` | 895.60 | 310.84 | <0.1% | 899.81 | 0.2303 | 10.0066 | 1 | `loc=0.0`, `scale=0.8991` |
-| 10 | `fatiguelife` | 907.96 | 323.21 | <0.1% | 916.39 | 0.1844 | 5.9224 | 2 | `c=0.8203`, `loc=0.0`, `scale=0.6598` |
+| Mean | Median | SD | Min | Q1 | Q3 | Max |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `0.8991` | `0.8423` | `0.4487` | `0.005674` | `0.5749` | `1.1996` | `2.3209` |
+
+| # | Family | AIC ($\Delta\text{AIC}$, $w$) | BIC | KS / CvM | Parameters ($k$) |
+| :---: | :--- | :---: | :---: | :---: | :--- |
+| **1** | **`rayleigh`** | **584.76** (0.00, **40.5%**) | **588.97** | 0.0311 / 0.0874 | (1) `loc=0.0`, `scale=0.7104` |
+| 2 | `weibull_min` | 585.03 (0.27, 35.4%) | 593.45 | **0.0234** / **0.0301** | (2) `c=2.0962`, `loc=0.0`, `scale=1.0138` |
+| 3 | `weibull_2p_left_trunc` | 587.01 (2.25, 13.2%) | 599.65 | 0.0234 / 0.0301 | (3) `c=2.0959`, `trunc_left=0.005674`, `scale=1.0138` |
+| 4 | `burr12` | 587.38 (2.62, 10.9%) | 600.02 | 0.0242 / 0.0321 | (3) `c=2.1075`, `d=100.0`, `scale=8.9848` |
+| 5 | `gamma` | 613.51 (28.76, <0.1%) | 621.94 | 0.0514 / 0.3076 | (2) `a=3.2757`, `loc=0.0`, `scale=0.2745` |
+| 6 | `norm` | 620.45 (35.69, <0.1%) | 628.87 | 0.0586 / 0.3543 | (2) `loc=0.8991`, `scale=0.4482` |
+| 7 | `fisk` | 662.01 (77.26, <0.1%) | 670.44 | 0.0597 / 0.3809 | (2) `c=2.9506`, `loc=0.0`, `scale=0.8146` |
+| 8 | `lognorm` | 717.57 (132.81, <0.1%) | 726.00 | 0.0810 / 1.2233 | (2) `s=0.6449`, `loc=0.0`, `scale=0.7659` |
+| 9 | `expon` | 895.60 (310.84, <0.1%) | 899.81 | 0.2303 / 10.0066 | (1) `loc=0.0`, `scale=0.8991` |
+| 10 | `fatiguelife` | 907.96 (323.21, <0.1%) | 916.39 | 0.1844 / 5.9224 | (2) `c=0.8203`, `loc=0.0`, `scale=0.6598` |
 
 > [!NOTE]
 > **Why `rayleigh` and `weibull_min` tie closely:** The Rayleigh distribution is the exact $c = 2$ special case of the 2-parameter Weibull law with scale $\sigma = \lambda / \sqrt{2} \approx 0.7071$. Because `rayleigh` spends 1 free parameter instead of 2, it achieves the lowest AIC (`584.76`, closed-form MLE, `0` optimizer evaluations), while `weibull_min` recovers `c = 2.0962` and `scale = 1.0138` within $\Delta\text{AIC} = 0.27$ and achieves the lowest empirical KS (`0.0234`) and CvM (`0.0301`) distances. Together they hold `75.9%` of the candidate-set Akaike weight.
 
 #### Rank-1 Parameter Summary (`models/mle/continuous/01_rayleigh/report.md`)
 
-| Parameter | Estimate | Status | Search Bounds | Statistical Meaning |
+| Parameter | Estimate | Status | Bounds | Meaning |
 | :--- | :---: | :---: | :---: | :--- |
 | `loc` | `0` | fixed | `[0; 0]` | Lower support endpoint of the Rayleigh distribution. |
-| `scale` | `0.7103543` | free | `[2.3151936e-06; 232.0868]` | Mode displacement above `loc`; positive dispersion parameter. |
+| `scale` | `0.7103543` | free | `[2.315e-06; 232.087]` | Mode displacement above `loc`; positive dispersion parameter. |
 
 #### Real `results.csv` Excerpt (Top 4 Rows)
 
@@ -442,33 +445,35 @@ report = analyze_dataset(
 
 ### Sample Summary & Observed Ranking
 
-| Column | `n` | Mean | Median | Std. Dev. | Min | Q1 | Q3 | Max |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`valor`** | `40` | `274.96` | `177.35` | `310.34` | `23.80` | `79.93` | `338.05` | `1568.30` |
+Sample summary for column **`valor`** (`n = 40`):
 
-| Rank | Family | AIC | $\Delta\text{AIC}$ | Akaike Weight | BIC | KS ($D$) | CvM ($W^2$) | Free Params | Estimated Parameters |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **1** | **`invgauss`** | **525.59** | **0.00** | **28.2%** | **528.97** | 0.0858 | 0.0193 | 2 | `mu=1.5478`, `loc=0.0`, `scale=177.6427` |
-| 2 | `fatiguelife` | 525.67 | 0.08 | 27.0% | 529.05 | 0.0610 | 0.0219 | 2 | `c=1.0920`, `loc=0.0`, `scale=173.2223` |
-| 3 | `weibull_2p_left_trunc` | 526.10 | 0.51 | 21.8% | 531.17 | **0.0579** | **0.0162** | 3 | `c=0.7807`, `trunc_left=23.8`, `scale=198.1872` |
-| 4 | `lognorm` | 527.03 | 1.44 | 13.7% | 530.41 | 0.0677 | 0.0246 | 2 | `s=0.9917`, `loc=0.0`, `scale=168.5438` |
-| 5 | `fisk` | 529.19 | 3.61 | 4.6% | 532.57 | 0.0781 | 0.0316 | 2 | `c=1.7133`, `loc=0.0`, `scale=165.8174` |
-| 6 | `burr12` | 531.19 | 5.60 | 1.7% | 536.26 | 0.0805 | 0.0319 | 3 | `c=1.7456`, `d=0.9490`, `scale=158.1327` |
-| 7 | `expon` | 531.33 | 5.74 | 1.6% | 533.02 | 0.1053 | 0.0733 | 1 | `loc=0.0`, `scale=274.9625` |
-| 8 | `gamma` | 532.80 | 7.21 | 0.8% | 536.18 | 0.1124 | 0.1017 | 2 | `a=1.1599`, `loc=0.0`, `scale=237.0655` |
-| 9 | `weibull_min` | 533.28 | 7.69 | 0.6% | 536.65 | 0.1031 | 0.0812 | 2 | `c=1.0274`, `loc=0.0`, `scale=278.4518` |
-| 10 | `norm` | 575.52 | 49.93 | <0.1% | 578.89 | 0.2189 | 0.5933 | 2 | `loc=274.9625`, `scale=306.4389` |
+| Mean | Median | SD | Min | Q1 | Q3 | Max |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `274.96` | `177.35` | `310.34` | `23.80` | `79.93` | `338.05` | `1568.30` |
+
+| # | Family | AIC ($\Delta\text{AIC}$, $w$) | BIC | KS / CvM | Parameters ($k$) |
+| :---: | :--- | :---: | :---: | :---: | :--- |
+| **1** | **`invgauss`** | **525.59** (0.00, **28.2%**) | **528.97** | 0.0858 / 0.0193 | (2) `mu=1.5478`, `loc=0.0`, `scale=177.6427` |
+| 2 | `fatiguelife` | 525.67 (0.08, 27.0%) | 529.05 | 0.0610 / 0.0219 | (2) `c=1.0920`, `loc=0.0`, `scale=173.2223` |
+| 3 | `weibull_2p_left_trunc` | 526.10 (0.51, 21.8%) | 531.17 | **0.0579** / **0.0162** | (3) `c=0.7807`, `trunc_left=23.8`, `scale=198.1872` |
+| 4 | `lognorm` | 527.03 (1.44, 13.7%) | 530.41 | 0.0677 / 0.0246 | (2) `s=0.9917`, `loc=0.0`, `scale=168.5438` |
+| 5 | `fisk` | 529.19 (3.61, 4.6%) | 532.57 | 0.0781 / 0.0316 | (2) `c=1.7133`, `loc=0.0`, `scale=165.8174` |
+| 6 | `burr12` | 531.19 (5.60, 1.7%) | 536.26 | 0.0805 / 0.0319 | (3) `c=1.7456`, `d=0.9490`, `scale=158.1327` |
+| 7 | `expon` | 531.33 (5.74, 1.6%) | 533.02 | 0.1053 / 0.0733 | (1) `loc=0.0`, `scale=274.9625` |
+| 8 | `gamma` | 532.80 (7.21, 0.8%) | 536.18 | 0.1124 / 0.1017 | (2) `a=1.1599`, `loc=0.0`, `scale=237.0655` |
+| 9 | `weibull_min` | 533.28 (7.69, 0.6%) | 536.65 | 0.1031 / 0.0812 | (2) `c=1.0274`, `loc=0.0`, `scale=278.4518` |
+| 10 | `norm` | 575.52 (49.93, <0.1%) | 578.89 | 0.2189 / 0.5933 | (2) `loc=274.9625`, `scale=306.4389` |
 
 > [!NOTE]
 > **Interpreting finite-sample competition (`n = 40`):** In a 40-point right-skewed sample, several positively skewed laws produce nearly indistinguishable likelihoods: `invgauss`, `fatiguelife`, `weibull_2p_left_trunc`, and `lognorm` all lie within $\Delta\text{AIC} \le 1.44$ and jointly account for `90.7%` of the Akaike weight. `lognorm` recovers the documented generator accurately via closed-form MLE (`s = 0.9917` vs. `1.0`, `scale = 168.54` vs. `148.41`, `KS = 0.0677`), while symmetric `norm` is decisively rejected ($\Delta\text{AIC} = 49.93$, $\text{KS} = 0.2189$). Information-criterion rankings measure relative support among competing candidates rather than proving a single true law.
 
 #### Rank-1 Parameter Summary (`models/mle/continuous/01_invgauss/report.md`)
 
-| Parameter | Estimate | Status | Search Bounds | Statistical Meaning |
+| Parameter | Estimate | Status | Bounds | Meaning |
 | :--- | :---: | :---: | :---: | :--- |
 | `mu` | `1.5478401` | free | `[0.0001; 6273.2]` | Standardized mean-to-shape ratio of the Inverse Gaussian (Wald) distribution. |
 | `loc` | `0` | fixed | `[0; 0]` | Lower support endpoint of the Inverse Gaussian distribution. |
-| `scale` | `177.6427` | free | `[0.0015445; 156830]` | Positive scale factor of the Inverse Gaussian distribution. |
+| `scale` | `177.6427` | free | `[0.001545; 156830]` | Positive scale factor of the Inverse Gaussian distribution. |
 
 #### Real `results.csv` Excerpt (Top 4 Rows)
 
@@ -583,18 +588,20 @@ with tempfile.TemporaryDirectory() as tmp_dir:
 
 ### Sample Summary & Observed Ranking
 
-| Column | `n` | Mean | Median | Std. Dev. | Min | Q1 | Q3 | Max |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`measurement`** | `500` | `10.1003` | `9.9429` | `2.4715` | `2.0358` | `8.4588` | `11.7948` | `18.7115` |
+Sample summary for column **`measurement`** (`n = 500`):
 
-| Rank | Family | AIC | $\Delta\text{AIC}$ | Akaike Weight | BIC | KS ($D$) | CvM ($W^2$) | Free Params | Estimated Parameters |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **1** | **`t`** | **2325.56** | **0.00** | **50.4%** | 2338.21 | **0.0295** | **0.0560** | 3 | `df=16.3954`, `loc=10.0792`, `scale=2.3135` |
-| 2 | **`norm`** | 2326.75 | 1.19 | 27.8% | **2335.18** | 0.0309 | 0.0587 | 2 | `loc=10.1003`, `scale=2.4690` |
-| 3 | `logistic` | 2327.24 | 1.68 | 21.8% | 2335.67 | 0.0307 | 0.1008 | 2 | `loc=10.0640`, `scale=1.3945` |
-| 4 | `laplace` | 2368.26 | 42.70 | <0.1% | 2376.69 | 0.0691 | 0.5531 | 2 | `loc=9.9429`, `scale=1.9564` |
-| 5 | `gumbel_r` | 2393.04 | 67.48 | <0.1% | 2401.47 | 0.0709 | 0.7341 | 2 | `loc=8.8841`, `scale=2.4332` |
-| 6 | `uniform` | 2817.96 | 492.39 | <0.1% | 2826.38 | 0.2453 | 11.3885 | 2 | `loc=2.0358`, `scale=16.6757` |
+| Mean | Median | SD | Min | Q1 | Q3 | Max |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `10.1003` | `9.9429` | `2.4715` | `2.0358` | `8.4588` | `11.7948` | `18.7115` |
+
+| # | Family | AIC ($\Delta\text{AIC}$, $w$) | BIC | KS / CvM | Parameters ($k$) |
+| :---: | :--- | :---: | :---: | :---: | :--- |
+| **1** | **`t`** | **2325.56** (0.00, **50.4%**) | 2338.21 | **0.0295** / **0.0560** | (3) `df=16.3954`, `loc=10.0792`, `scale=2.3135` |
+| 2 | **`norm`** | 2326.75 (1.19, 27.8%) | **2335.18** | 0.0309 / 0.0587 | (2) `loc=10.1003`, `scale=2.4690` |
+| 3 | `logistic` | 2327.24 (1.68, 21.8%) | 2335.67 | 0.0307 / 0.1008 | (2) `loc=10.0640`, `scale=1.3945` |
+| 4 | `laplace` | 2368.26 (42.70, <0.1%) | 2376.69 | 0.0691 / 0.5531 | (2) `loc=9.9429`, `scale=1.9564` |
+| 5 | `gumbel_r` | 2393.04 (67.48, <0.1%) | 2401.47 | 0.0709 / 0.7341 | (2) `loc=8.8841`, `scale=2.4332` |
+| 6 | `uniform` | 2817.96 (492.39, <0.1%) | 2826.38 | 0.2453 / 11.3885 | (2) `loc=2.0358`, `scale=16.6757` |
 
 > [!NOTE]
 > **Interpreting finite-sample recovery:** `norm` recovers the true generator accurately via closed-form MLE (`loc = 10.1003` vs. `10.0`, `scale = 2.4690` vs. `2.5`, `KS = 0.0309`) and ranks **#1 by BIC (`2335.18`)**, while Student's `t` (with high degrees of freedom `df = 16.40`, approaching the Gaussian limit) sits within $\Delta\text{AIC} = 1.19$. Heavy-tailed `laplace`, skewed `gumbel_r`, and bounded `uniform` are decisively separated ($\Delta\text{AIC} \ge 42.70$).
@@ -632,13 +639,13 @@ with tempfile.TemporaryDirectory() as tmp_dir:
 
 ### Five Estimation Methods
 
-| Method | Identifier | Applicability | Description |
-| :--- | :--- | :--- | :--- |
-| **Maximum Likelihood** | `mle` | Continuous & Discrete | Closed-form analytic MLE where available; bounded multi-start numerical log-likelihood maximization and discrete integer profile/coordinate ascent otherwise. |
-| **Method of Moments** | `moments` | Continuous only (excludes `cauchy`, `halfcauchy`) | Matches theoretical moments (mean, variance, skewness, kurtosis) to empirical sample moments. Returns `method_unavailable` on discrete families and families without finite moments. |
-| **Quantile Matching** | `quantiles` | Continuous only | Minimizes squared discrepancies between empirical and theoretical quantiles across symmetric probability grids. Returns `method_unavailable` on discrete families. |
-| **Minimum Distance** | `distance` | Continuous only | Minimizes empirical-to-theoretical CDF distance (Cramér–von Mises / Kolmogorov objectives). Returns `method_unavailable` on discrete families. |
-| **Maximum Product of Spacings** | `spacings` | Continuous only (no ties) | Maximizes the geometric mean of CDF spacings between ordered continuous observations (Cheng & Amin). Returns `incompatible` on discrete families or samples with ties. |
+| Method (`id`) | Applicability | Description |
+| :--- | :--- | :--- |
+| **Maximum Likelihood** (`mle`) | Continuous & Discrete | Closed-form analytic MLE where available; bounded multi-start numerical log-likelihood maximization and discrete integer profile/coordinate ascent otherwise. |
+| **Method of Moments** (`moments`) | Continuous only (excludes `cauchy`, `halfcauchy`) | Matches theoretical moments (mean, variance, skewness, kurtosis) to empirical sample moments. Returns `method_unavailable` on discrete families and families without finite moments. |
+| **Quantile Matching** (`quantiles`) | Continuous only | Minimizes squared discrepancies between empirical and theoretical quantiles across symmetric probability grids. Returns `method_unavailable` on discrete families. |
+| **Minimum Distance** (`distance`) | Continuous only | Minimizes empirical-to-theoretical CDF distance (Cramér–von Mises / Kolmogorov objectives). Returns `method_unavailable` on discrete families. |
+| **Maximum Product of Spacings** (`spacings`) | Continuous only (no ties) | Maximizes the geometric mean of CDF spacings between ordered continuous observations (Cheng & Amin). Returns `incompatible` on discrete families or samples with ties. |
 
 > [!NOTE]
 > **Default location (`loc`) convention:** Real-line families (`norm`, `laplace`, `logistic`, `cauchy`, `t`, `gumbel_r`, `gumbel_l`, `genextreme`, `skewnorm`, etc.) and `uniform` estimate `loc` freely by default. Standard positive-support continuous families (`gamma`, `expon`, `weibull_min`, `lognorm`, `rayleigh`, `invgauss`, etc.) fix `loc = 0` by default; pass explicit `bounds={family: {"loc": (low, high)}}` to estimate a shifted threshold `loc`.
@@ -650,6 +657,12 @@ with tempfile.TemporaryDirectory() as tmp_dir:
 - **Multi-Metric Rank Consensus:** When multiple metrics (or `metrics="all"`) are requested, `fitcdf` ranks each evaluable metric independently and aggregates ordinal positions into a deterministic rank-based consensus (prioritizing complete coverage and listing any missing or unavailable metrics explicitly without combining incompatible raw scales).
 - **Simultaneous Confidence Envelope:** 95% Dvoretzky–Kiefer–Wolfowitz (DKW) band on ECDF and P-P diagnostic plots.
 - **Bootstrap Calibration & Uncertainty:** Passing `gof_replicates > 0` runs parametric goodness-of-fit bootstrap with refitting in each replicate and stores calibrated p-values under `attempt["diagnostics"]["bootstrap"]` (`ks_p_value`, `cvm_p_value`, `ad_p_value`, `valid_replicates`). Nonparametric percentile bootstrap intervals are available via `resample_parameter_uncertainty`.
+
+---
+
+## Contributing & Feedback
+
+`fitcdf` is under active development. Bug reports, methodological feedback, numerical edge-case reports, and pull requests are welcome via [GitHub Issues](https://github.com/claytonfraga/fitcdf/issues) and [Pull Requests](https://github.com/claytonfraga/fitcdf/pulls).
 
 ---
 
