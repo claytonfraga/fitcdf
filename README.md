@@ -1,6 +1,6 @@
 # fitcdf
 
-[![Version](https://img.shields.io/badge/version-0.6.7-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.6.8-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Catalog](https://img.shields.io/badge/catalog-56%20distributions-009E73.svg)](#supported-families-56-distributions)
 [![Typing](https://img.shields.io/badge/typing-PEP%20561%20typed-56B4E9.svg)](https://github.com/claytonfraga/fitcdf/blob/main/src/fitcdf/py.typed)
@@ -54,7 +54,9 @@ python -c "import fitcdf; print(fitcdf.__version__, fitcdf.catalog_snapshot()['t
 - **Parallelism:** protect script entry points with `if __name__ == "__main__":` whenever setting `workers > 1`.
 
 ```python
+import tempfile
 from pathlib import Path
+import numpy as np
 from fitcdf import (
     analyze_dataset,
     catalog_snapshot,
@@ -72,137 +74,147 @@ def main() -> None:
         f"({snapshot['continuous_count']} continuous, {snapshot['discrete_count']} discrete)"
     )
 
-    # 2. Analyze a CSV file or folder without results_dir
-    #    Outputs are written automatically to ./fit_results_<dataset_name>/
-    default_report = analyze_dataset(
-        "path/to/measurements.csv",  # or a folder path with file_name="measurements.csv"
-        columns=["duration_ms"],
-        families=["weibull_min", "lognorm", "gamma", "norm"],
-        data_type="continuous",
-        method="mle",
-        criterion="aic",
-        plot_top_k=4,
-        seed=20261028,
-        workers=1,
-    )
-    winner_column = default_report["columns"]["duration_ms"]
-    if winner_column["status"] == "analyzed":
-        winner = winner_column["comparison"]["rankings"][0]["fits"][0]
-        print(f"Rank-1 model: {winner['family']} | AIC={winner['aic']:.4f}")
-        print(f"Run folder  : {default_report['artifacts']['directory']}")
-        print(f"Column files: {default_report['artifacts']['features']['duration_ms']}")
-    else:
-        # Columns with missing/non-finite rows or constant values do not raise;
-        # inspect status ("invalid_data", "constant", "insufficient", "non_numeric", etc.)
-        print(f"Skipped column ({winner_column['status']}): {winner_column.get('reason')}")
+    # Generate a synthetic CSV in a temporary directory solely so this Quickstart
+    # runs out of the box without requiring external data files. Replace csv_path
+    # and demo_dir with your own CSV file or folder path in real analyses.
+    rng = np.random.default_rng(20261028)
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        demo_dir = Path(tmp_dir)
+        csv_path = demo_dir / "measurements.csv"
+        synthetic_durations = rng.gamma(shape=3.0, scale=2.0, size=120)
+        csv_path.write_text(
+            "duration_ms\n" + "\n".join(f"{val:.6f}" for val in synthetic_durations) + "\n",
+            encoding="utf-8",
+        )
 
-    # 3. Analyze with a custom results_dir
-    custom_report = analyze_dataset(
-        "path/to/folder",
-        file_name="measurements.csv",
-        columns=["duration_ms"],
-        results_dir=Path("my_fit_outputs"),
-        families=["weibull_min", "lognorm", "gamma", "norm"],
-        data_type="continuous",
-        method="mle",
-        criterion="aic",
-        workers=1,
-    )
-    print(f"Custom output: {custom_report['artifacts']['directory']}")
+        # 2. Analyze a CSV file or folder without results_dir
+        #    Outputs are written automatically to ./fit_results_<dataset_name>/
+        default_report = analyze_dataset(
+            csv_path,  # or a folder path with file_name="measurements.csv"
+            columns=["duration_ms"],
+            families=["weibull_min", "lognorm", "gamma", "norm"],
+            data_type="continuous",
+            method="mle",
+            criterion="aic",
+            plot_top_k=4,
+            seed=20261028,
+            workers=1,
+        )
+        winner_column = default_report["columns"]["duration_ms"]
+        if winner_column["status"] == "analyzed":
+            winner = winner_column["comparison"]["rankings"][0]["fits"][0]
+            print(f"Rank-1 model: {winner['family']} | AIC={winner['aic']:.4f}")
+            print(f"Run folder  : {default_report['artifacts']['directory']}")
+            print(f"Column files: {default_report['artifacts']['features']['duration_ms']}")
+        else:
+            # Columns with missing/non-finite rows or constant values do not raise;
+            # inspect status ("invalid_data", "constant", "insufficient", "non_numeric", etc.)
+            print(f"Skipped column ({winner_column['status']}): {winner_column.get('reason')}")
 
-    # 4. Fit an in-memory sample and render selective comparison plots
-    sample_values = [0.42, 0.78, 1.15, 1.64, 2.09, 2.88, 3.74, 5.19, 6.41, 8.07]
-    comparison = compare_distributions(
-        sample_values,
-        families=["lognorm", "gamma", "norm"],
-        data_type="continuous",
-        method="mle",
-        criterion="aic",
-        workers=1,
-    )
-    plot_output = plot_distributions(
-        sample_values,
-        "in_memory_sample",
-        comparison,
-        comparison["attempts"],
-        results_dir=Path("my_fit_outputs"),
-        image_format="png",
-    )
-    print(f"Selective plots written to: {plot_output['directory']}")
+        # 3. Analyze with a custom results_dir
+        custom_report = analyze_dataset(
+            demo_dir,
+            file_name="measurements.csv",
+            columns=["duration_ms"],
+            results_dir=Path("my_fit_outputs"),
+            families=["weibull_min", "lognorm", "gamma", "norm"],
+            data_type="continuous",
+            method="mle",
+            criterion="aic",
+            workers=1,
+        )
+        print(f"Custom output: {custom_report['artifacts']['directory']}")
 
+        # 4. Fit an in-memory sample and render selective comparison plots
+        sample_values = [0.42, 0.78, 1.15, 1.64, 2.09, 2.88, 3.74, 5.19, 6.41, 8.07]
+        comparison = compare_distributions(
+            sample_values,
+            families=["lognorm", "gamma", "norm"],
+            data_type="continuous",
+            method="mle",
+            criterion="aic",
+            workers=1,
+        )
+        plot_output = plot_distributions(
+            sample_values,
+            "in_memory_sample",
+            comparison,
+            comparison["attempts"],
+            results_dir=Path("my_fit_outputs"),
+            image_format="png",
+        )
+        print(f"Selective plots written to: {plot_output['directory']}")
 
-    # 5. Rank by a single discrepancy metric, a custom subset, or all metrics (rank consensus)
-    ks_comparison = compare_distributions(
-        sample_values,
-        families=["lognorm", "gamma", "norm"],
-        data_type="continuous",
-        method="mle",
-        metrics="ks",
-        workers=1,
-    )
-    subset_comparison = compare_distributions(
-        sample_values,
-        families=["lognorm", "gamma", "norm"],
-        data_type="continuous",
-        method="mle",
-        metrics=["aic", "ks", "ad"],
-        workers=1,
-    )
-    consensus_report = analyze_dataset(
-        "path/to/measurements.csv",
-        columns=["duration_ms"],
-        families=["weibull_min", "lognorm", "gamma", "norm"],
-        data_type="continuous",
-        method="mle",
-        metrics="all",
-        workers=1,
-    )
-    consensus_group = consensus_report["columns"]["duration_ms"]["comparison"]["rankings"][0]
-    consensus_winner = consensus_group["fits"][0]
-    print(
-        f"Consensus rank-1: {consensus_winner['family']} | "
-        f"mean rank={consensus_winner['mean_rank']:.2f} "
-        f"({consensus_winner['evaluated_metric_count']}/{consensus_winner['expected_metric_count']})"
-    )
+        # 5. Rank by a single discrepancy metric, a custom subset, or all metrics (rank consensus)
+        ks_comparison = compare_distributions(
+            sample_values,
+            families=["lognorm", "gamma", "norm"],
+            data_type="continuous",
+            method="mle",
+            metrics="ks",
+            workers=1,
+        )
+        subset_comparison = compare_distributions(
+            sample_values,
+            families=["lognorm", "gamma", "norm"],
+            data_type="continuous",
+            method="mle",
+            metrics=["aic", "ks", "ad"],
+            workers=1,
+        )
+        consensus_report = analyze_dataset(
+            csv_path,
+            columns=["duration_ms"],
+            families=["weibull_min", "lognorm", "gamma", "norm"],
+            data_type="continuous",
+            method="mle",
+            metrics="all",
+            workers=1,
+        )
+        consensus_group = consensus_report["columns"]["duration_ms"]["comparison"]["rankings"][0]
+        consensus_winner = consensus_group["fits"][0]
+        print(
+            f"Consensus rank-1: {consensus_winner['family']} | "
+            f"mean rank={consensus_winner['mean_rank']:.2f} "
+            f"({consensus_winner['evaluated_metric_count']}/{consensus_winner['expected_metric_count']})"
+        )
 
+        # 6. Free loc explicitly on shifted positive samples via bounds={family: {param: (low, high)}}
+        shifted_sample = (rng.gamma(shape=3.0, scale=2.0, size=120) + 5.0).tolist()
+        shifted_comparison = compare_distributions(
+            shifted_sample,
+            families=["gamma"],
+            data_type="continuous",
+            method="mle",
+            bounds={"gamma": {"loc": (0.0, min(shifted_sample) - 1e-3)}},
+            workers=1,
+        )
+        shifted_fit = shifted_comparison["rankings"][0]["fits"][0]
+        print(f"Shifted gamma loc={shifted_fit['parameters']['loc']:.4f}")
 
-    # 6. Free loc explicitly on shifted positive samples via bounds={family: {param: (low, high)}}
-    shifted_sample = [5.42, 5.78, 6.15, 6.64, 7.09, 7.88, 8.74, 10.19, 11.41, 13.07]
-    shifted_comparison = compare_distributions(
-        shifted_sample,
-        families=["gamma"],
-        data_type="continuous",
-        method="mle",
-        bounds={"gamma": {"loc": (0.0, 10.0)}},
-        workers=1,
-    )
-    shifted_fit = shifted_comparison["rankings"][0]["fits"][0]
-    print(f"Shifted gamma loc={shifted_fit['parameters']['loc']:.4f}")
+        # 7. Direct closed-form inference, adequacy, quantiles, and percentile bootstrap
+        from fitcdf import (
+            estimate_parameters,
+            evaluate_model_adequacy,
+            predict_quantiles,
+            resample_parameter_uncertainty,
+        )
 
-
-    # 7. Direct closed-form inference, adequacy, quantiles, and percentile bootstrap
-    from fitcdf import (
-        estimate_parameters,
-        evaluate_model_adequacy,
-        predict_quantiles,
-        resample_parameter_uncertainty,
-    )
-
-    fitted_model = estimate_parameters(sample_values, "norm", criterion="likelihood")
-    adequacy = evaluate_model_adequacy(sample_values, fitted_model)
-    quantiles = predict_quantiles(fitted_model, [0.1, 0.5, 0.9])
-    uncertainty = resample_parameter_uncertainty(
-        sample_values, "norm", "likelihood", repetitions=100, seed=20261028
-    )
-    print(f"KS={adequacy['kolmogorov_distance']:.4f} | Q50={quantiles['0.5']:.4f}")
-    print(f"95% bootstrap intervals: {uncertainty['intervals']}")
+        fitted_model = estimate_parameters(sample_values, "norm", criterion="likelihood")
+        adequacy = evaluate_model_adequacy(sample_values, fitted_model)
+        quantiles = predict_quantiles(fitted_model, [0.1, 0.5, 0.9])
+        uncertainty = resample_parameter_uncertainty(
+            sample_values, "norm", "likelihood", repetitions=100, seed=20261028
+        )
+        print(f"KS={adequacy['kolmogorov_distance']:.4f} | Q50={quantiles['0.5']:.4f}")
+        print(f"95% bootstrap intervals: {uncertainty['intervals']}")
 
 
 if __name__ == "__main__":
     main()
 ```
 
-A complete runnable example script (`examples/use_library.py`) is available in the [GitHub repository](https://github.com/claytonfraga/fitcdf/blob/main/examples/use_library.py) (not bundled inside the installed PyPI wheel). Clone or download it to run from the command line:
+A complete runnable example script (`examples/use_library.py`) and the public NIST benchmark CSVs (`examples/data/nist_weibull.csv` and `examples/data/nist_lognormal.csv`) are available in the [GitHub repository](https://github.com/claytonfraga/fitcdf/tree/main/examples) (not bundled inside the installed PyPI wheel). Clone or download them to run from the command line:
 
 ```bash
 python examples/use_library.py
@@ -210,7 +222,7 @@ python examples/use_library.py --plot-top-k 4
 python examples/use_library.py --metrics ks
 python examples/use_library.py --metrics aic ks ad
 python examples/use_library.py --metrics all
-python examples/use_library.py --input path/to/measurements.csv --column duration_ms --metrics all --plot-top-k 4
+python examples/use_library.py --input examples/data/nist_weibull.csv --column valor --metrics all --plot-top-k 4
 ```
 
 ### Public API Overview
@@ -275,7 +287,7 @@ This example fits 10 continuous distributions via Maximum Likelihood Estimation 
 from fitcdf import analyze_dataset
 
 report = analyze_dataset(
-    "dataset/nist_weibull_simulada/dados.csv",  # Replace with your own CSV path
+    "examples/data/nist_weibull.csv",  # Included in the GitHub repository under examples/data/
     columns=["valor"],
     data_type="continuous",
     families=[
@@ -405,7 +417,7 @@ This example fits 10 continuous distributions via Maximum Likelihood Estimation 
 from fitcdf import analyze_dataset
 
 report = analyze_dataset(
-    "dataset/nist_lognormal/dados.csv",  # Replace with your own CSV path
+    "examples/data/nist_lognormal.csv",  # Included in the GitHub repository under examples/data/
     columns=["valor"],
     data_type="continuous",
     families=[
@@ -538,6 +550,7 @@ from pathlib import Path
 import numpy as np
 from fitcdf import analyze_dataset
 
+# Generate a reproducible synthetic CSV solely for this self-contained demonstration
 rng = np.random.default_rng(20261028)
 values = rng.normal(loc=10.0, scale=2.5, size=500)
 
@@ -642,10 +655,7 @@ with tempfile.TemporaryDirectory() as tmp_dir:
 
 ## References
 
-The probability definitions, parameterizations, estimation procedures, and diagnostic conventions in `fitcdf` are grounded in:
-
 - **Balakrishnan, N., & Nevzorov, V. B. (2003).** *A Primer on Statistical Distributions.* Wiley-Interscience.
 - **Thomopoulos, N. T. (2017).** *Statistical Distributions: Applications and Parameter Estimates.* Springer International Publishing.
 - **Fraga Filho, C. V. (2016).** *Diferentes Níveis de Modelagem para Prognose do Crescimento e da Produção de Eucalipto* [Different Modeling Levels for Eucalyptus Growth and Yield Prognosis]. Doctoral thesis, Universidade Federal do Espírito Santo (UFES), Jerônimo Monteiro, Brazil (parameterization of the 2- and 3-parameter left/right-truncated Weibull families and applied distribution modeling). Available at: [UFES Institutional Repository](https://repositorio.ufes.br/entities/publication/a4e2a3f3-8e6d-4df0-a3b0-4f5925a878ba).
 - **NIST/SEMATECH (2012).** *e-Handbook of Statistical Methods.* National Institute of Standards and Technology (source of the `RANDWEIB.DAT` and `LGN2.DAT` benchmark samples).
-- Additional bibliographic references on information criteria, goodness-of-fit diagnostics, and model selection are included inside each generated feature `report.md`.
