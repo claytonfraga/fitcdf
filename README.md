@@ -1,6 +1,6 @@
 # fitcdf
 
-[![Version](https://img.shields.io/badge/version-0.6.5-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
+[![Version](https://img.shields.io/badge/version-0.6.6-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-0072B2.svg)](https://github.com/claytonfraga/fitcdf/blob/main/pyproject.toml)
 [![Catalog](https://img.shields.io/badge/catalog-56%20distributions-009E73.svg)](#supported-families-56-distributions)
 [![Typing](https://img.shields.io/badge/typing-PEP%20561%20typed-56B4E9.svg)](https://github.com/claytonfraga/fitcdf/blob/main/src/fitcdf/py.typed)
@@ -50,6 +50,7 @@ python -c "import fitcdf; print(fitcdf.__version__, fitcdf.catalog_snapshot()['t
 - **Output directory:** pass `results_dir="path/to/output"` to choose where artifacts are saved. When `results_dir` is omitted (and `save_artifacts=True`, the default), `fitcdf` automatically creates `<cwd>/fit_results_<dataset_name>/` and writes each run into a unique timestamped subfolder so previous runs are never overwritten.
 - **Ranking metrics:** by default candidates are ranked by `aic`. Pass `metrics` to rank by any single metric (`"aic"`, `"aicc"`, `"bic"`, `"ks"`, `"cvm"`, `"ad"`, `"chi_square"`), a custom subset (e.g., `["aic", "ks", "ad"]`), or `"all"` for rank-based consensus across all evaluable metrics.
 - **Comparative plot curves:** by default comparative diagnostic plots overlay the top `3` ranked distributions (`plot_top_k=3`). Pass `plot_top_k=k` (any positive integer, e.g. `plot_top_k=4`) to `analyze_dataset` to customize how many ranked curves are drawn.
+- **Location convention & parameter bounds:** strictly positive-support families (`expon`, `gamma`, `weibull_min`, `lognorm`, etc.) fix `loc = 0` by default to prevent boundary-degeneracy singularities. For shifted positive data, free `loc` explicitly with `bounds={family: {"loc": (low, high)}}`.
 - **Parallelism:** protect script entry points with `if __name__ == "__main__":` whenever setting `workers > 1`.
 
 ```python
@@ -165,7 +166,21 @@ def main() -> None:
     )
 
 
-    # 6. Direct closed-form inference, adequacy, quantiles, and percentile bootstrap
+    # 6. Free loc explicitly on shifted positive samples via bounds={family: {param: (low, high)}}
+    shifted_sample = [5.42, 5.78, 6.15, 6.64, 7.09, 7.88, 8.74, 10.19, 11.41, 13.07]
+    shifted_comparison = compare_distributions(
+        shifted_sample,
+        families=["gamma"],
+        data_type="continuous",
+        method="mle",
+        bounds={"gamma": {"loc": (0.0, 10.0)}},
+        workers=1,
+    )
+    shifted_fit = shifted_comparison["rankings"][0]["fits"][0]
+    print(f"Shifted gamma loc={shifted_fit['parameters']['loc']:.4f}")
+
+
+    # 7. Direct closed-form inference, adequacy, quantiles, and percentile bootstrap
     from fitcdf import (
         estimate_parameters,
         evaluate_model_adequacy,
@@ -202,8 +217,8 @@ python examples/use_library.py --input path/to/measurements.csv --column duratio
 
 | Function | Purpose | Primary Arguments | Return Value |
 | :--- | :--- | :--- | :--- |
-| `analyze_dataset` | End-to-end CSV loading, fitting, ranking, and artifact persistence | `path`, `columns`, `file_name`, `results_dir`, `plot_top_k` (default `3`), `families`, `data_type`, `method`, `criterion`, `metrics` | Dict with per-column status (`"analyzed"`, `"invalid_data"`, `"constant"`, `"insufficient"`, `"non_numeric"`, `"no_eligible_fit"`), `"comparison"` (present when `"analyzed"`), and `"artifacts"` (`directory`, `manifest`, `features[col]`) |
-| `compare_distributions` | In-memory univariate fitting, diagnostics, and ranking | `observations`, `families`, `data_type`, `method`, `criterion`, `metrics`, `workers`, `gof_replicates`, `bounds` | Comparison dict (`attempts`, `rankings`, `configuration`) |
+| `analyze_dataset` | End-to-end CSV loading, fitting, ranking, and artifact persistence | `path`, `columns`, `file_name`, `results_dir`, `plot_top_k` (default `3`), `families`, `data_type`, `method`, `criterion`, `metrics`, `bounds` (`{family: {param: (low, high)}}`) | Dict with per-column status (`"analyzed"`, `"invalid_data"`, `"constant"`, `"insufficient"`, `"non_numeric"`, `"no_eligible_fit"`), `"comparison"` (present when `"analyzed"`), and `"artifacts"` (`directory`, `manifest`, `features[col]`) |
+| `compare_distributions` | In-memory univariate fitting, diagnostics, and ranking | `observations`, `families`, `data_type`, `method`, `criterion`, `metrics`, `workers`, `gof_replicates`, `bounds` (`{family: {param: (low, high)}}`) | Comparison dict (`attempts`, `rankings`, `configuration`) |
 | `plot_distributions` | Selective multi-family PDF/PMF, CDF, and combined panel rendering | `observations`, `feature_name`, `comparison_or_type`, `attempts_or_families`, `results_dir`, `image_format` | Dict with root keys `directory`, `files` (`pdf`, `cdf`, `pdf_cdf`, `parameters`, `plot`), `plotted`, `failed`, `ks_analysis`, `success` |
 | `catalog_snapshot` / `list_available_families` / `get_distribution` | Inspect catalog metadata, parameter semantics, and frozen evaluators | Optional `data_type` or family `identifier` | Catalog metadata dict, family specs, or distribution instance |
 | `estimate_parameters` | Direct closed-form estimation for `norm`/`normal`, `expon`/`exponential`, `lognorm`/`lognormal` | `observations`, `family`, `criterion` (`"likelihood"` or `"moments"`) | `InferenceResult` dataclass (`family`, `parameters`, `log_likelihood`, `information_aic`, `information_bic`) |
